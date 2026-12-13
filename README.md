@@ -1,0 +1,133 @@
+# Qin F22 Pro — digital multitool & J2ME console
+
+Turn a **Duoqin Qin F22 Pro** (a cheap Android-12 keypad phone with a real
+infrared transmitter) into a pocket **diagnostics multitool and J2ME game
+console** — all offline-capable, all free/open-source apps, no app store lock-in.
+IR remotes for your TVs and ACs, network/DNS/HTTP diagnostics from a one-key
+Termux menu, Wi-Fi and BLE scanning, GPS, OBD-II car diagnostics, QR scanning,
+Markdown notes, a USB mass-storage mode, and four tuned J2ME profiles for
+D-pad gaming.
+
+**License:** [MIT](LICENSE) · 🔒 [Security & scope](SECURITY.md) · 🇷🇺 [По-русски](README.ru.md)
+
+> **Scope:** this is for a phone **you own**, pointed at **your own** devices and
+> networks. It is a defensive/diagnostic kit — no offensive use. See
+> [SECURITY.md](SECURITY.md).
+
+> **Not a firmware dump.** This repo is the *toolkit* — docs, scripts, config
+> templates. It contains **no firmware images, no app binaries, no device
+> identifiers**. You bring your own phone; you download and verify the apps
+> yourself (see [docs/APPS.md](docs/APPS.md)).
+
+## The device
+
+Qin F22 Pro: MediaTek MT6768 (Helio G85), Android 12 (SDK 31), ~3.7 GB RAM,
+640×960 screen, D-pad + T9 keypad, **`/dev/irtx` IR transmitter**, USB host &
+accessory, Bluetooth LE, GPS, camera with flash. No NFC, no IR receiver. The
+bootloader is unlockable and the device runs Magisk, which is what makes the
+optional USB-mass-storage module possible.
+
+The home screen is laid out so any tool is **2–3 key presses** away: navigate
+with the D-pad, launch with OK.
+
+## What's in this repo
+
+```
+scripts/
+  qin.sh            check / back up / restore the setup from a Mac or Linux box (adb)
+  qt                Qin quick tools — a one-key Termux menu (no root, every net call times out)
+config/
+  j2me-templates/   four J2ME Loader profiles (QinQVGA, 128x160, 176x220, 320x240)
+  irblaster-macros.sample.json   the macro file format for the IR Blaster app
+docs/
+  APPS.md           every app: source link + SHA-256 to verify before installing
+  IR.md             where the IR code files come from (and how the "mute" macro is built)
+  ROLLBACK.md       how to undo every change this setup makes
+```
+
+## Install the apps
+
+The toolkit uses a dozen open-source apps. This repo ships none of them —
+download each from its source and **verify the SHA-256** before installing. The
+full table (versions, packages, source links, hashes, licenses) is in
+**[docs/APPS.md](docs/APPS.md)**.
+
+```sh
+shasum -a 256 downloaded.apk      # compare to the hash in docs/APPS.md
+adb install downloaded.apk
+```
+
+## Using it
+
+| Task | How |
+|---|---|
+| **TV / AC remote** | IR Blaster → *Remotes* → pick your set → aim at the device from 1–3 m. Works offline. |
+| **"Mute every TV" (office)** | IR Blaster → *Macros* → run the mute macro; it replays dozens of brand mute codes in sequence. Built from a universal TV remote — see [docs/IR.md](docs/IR.md). |
+| **Network / DNS / site check** | Termux → `qt` → `1` ping gateway/internet/DNS, `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request times out in 5 s. |
+| **Files & data** | `qt` → `5` SHA-256/MD5, `6` base64 & hex, `7` pretty-print JSON. Also `zip`, `jq`, `ssh`. |
+| **Who's on my LAN / open ports** | `qt` → `5` nmap: type your gateway, see live hosts, then probe one host's top-100 ports. **Your own / work network only.** |
+| **What my apps phone home to** | PCAPdroid — a local VPN on this phone only; shows which app talks to which host. |
+| **Wi-Fi around me** | WiFiAnalyzer — channels, signal, congestion. |
+| **QR / barcodes** | Binary Eye — offline, also generates codes. Does not auto-open links. |
+| **Notes** | Markor — plain `.md` files, offline. |
+| **USB stick for a computer** | Magisk → USB tools module → pick `docs` (read-only share) / `drive` (an image) / `off`. Optional, needs root. |
+| **Serial port (your boards)** | USB-UART adapter via OTG → Simple USB Terminal → pick device, set baud. 3.3/5 V TTL on your own hardware only. |
+| **Find My / AirTag tracking** | AirGuard — scans for Apple Find My tags and warns if a stranger's tag follows you. |
+| **BLE devices** | BLE Radar — nearby Bluetooth LE devices, signal, vendor. Your own devices only. |
+| **Car diagnostics (OBD-II)** | Wi-Fi OBD adapter → AndrOBD → *Network* → adapter's address/port → read DTCs and live data. Don't clear codes without reason. |
+| **GPS satellites** | GPSTest — visible satellites, accuracy, time to fix. Needs a view of the sky. |
+| **J2ME games** | Put your `.jar` in Download → J2ME Loader → **+** → pick the profile for its resolution (below). |
+
+### J2ME profiles
+
+Same key layout in all four profiles: **OK** = fire, **left soft-key** = game
+MENU, **right soft-key** = BACK, **CALL** = emulator menu, digits/`*`/`#` as-is.
+For full screen: long-press the game → Settings → Scaling → "Fill (ignore
+aspect)".
+
+| Profile | For games | Screen |
+|---|---|---|
+| `QinQVGA` (default) | 240×320 | ×2, centered |
+| `Qin176x220` | 176×220 (Nokia S40) | ×3 |
+| `Qin128x160` | 128×160 | ×4 |
+| `Qin320x240` | 320×240 landscape | ×2 |
+
+## The scripts
+
+Both are plain, dependency-free shell. **`qin.sh`** runs on a Mac/Linux host
+with `adb` and the phone connected; it never flashes, resets, uninstalls, or
+changes security settings, and copies no secrets.
+
+```sh
+scripts/qin.sh check              # read-only: are all apps, settings, profiles, qt in place?
+scripts/qin.sh backup             # copy settings + J2ME saves into backup/<date>/ (git-ignored)
+scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --apply)
+```
+
+**`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
+menu above. No root, no listening services, every network call has a timeout.
+
+## Rolling it back
+
+Every change the setup makes is reversible and documented in
+**[docs/ROLLBACK.md](docs/ROLLBACK.md)** — uninstall commands per app, how to
+restore the home-screen layout, Private DNS, and the J2ME profiles, and how to
+remove the optional USB module.
+
+## What is intentionally *not* here, and why
+
+- **No firmware images / partition dumps.** They are device-unique and contain
+  IMEI, calibration, and keys. Keep your own backup private.
+- **No app binaries (APKs).** Not ours to redistribute — download from source
+  and verify (see [docs/APPS.md](docs/APPS.md)).
+- **No device identifiers, logs, or acceptance screenshots.** They identify a
+  specific handset.
+- **No IR code databases.** They are GPL-3.0 third-party data; sources and
+  upstream commits are in [docs/IR.md](docs/IR.md).
+
+## Credits
+
+Built on the work of the Termux, WiFiAnalyzer, Binary Eye, Markor, Syncthing,
+GPSTest, AndrOBD, PCAPdroid, AirGuard, BLE Radar, Simple USB Terminal, J2ME
+Loader, Magisk, Flipper Zero, and Flipper-IRDB projects. See
+[docs/APPS.md](docs/APPS.md) and [docs/IR.md](docs/IR.md) for links and licenses.

@@ -1,0 +1,46 @@
+# This repository is the toolkit (docs + scripts + config templates) only.
+# It must never carry a device firmware dump, a flashing log, an app binary,
+# or anything device-unique. The patterns below keep those out even if the
+# toolkit is ever worked on next to a real backup folder.
+
+# --- Firmware dumps and partition images (device-unique; contain IMEI, keys) ---
+*.bin
+*.img
+super.bin
+boot_*.bin
+vbmeta*.bin
+
+# --- Flashing / tooling logs (contain serials, hwid, meid, socid) ---
+*.log
+mtkclient*.log
+
+# --- Device-unique metadata ---
+.state
+hwparam.json
+device.sha256
+local.sha256
+SHA256SUMS
+
+# --- App binaries: never redistributed; see docs/APPS.md for sources + hashes ---
+*.apk
+apk/
+
+# --- Runtime output of scripts/qin.sh backup ---
+backup/
+
+# --- Binary launcher databases (device-/owner-specific) ---
+*.db
+
+# --- Acceptance-test evidence (screenshots / dmesg of the owner's device) ---
+proof/
+
+# --- Boot art and Magisk module archives ---
+*.zip
+magisk/
+
+# --- Third-party IR databases (GPL-3.0; see docs/IR.md for sources) ---
+ir/
+
+# --- macOS / editors ---
+.DS_Store
+*.swp

@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck scripts
+        run: shellcheck scripts/qin.sh scripts/qt
+
+  # The scan every morgunovtech repository runs, written once in morgunovtech/ci:
+  # checkout with history, then gitleaks over the commits of the push or the PR.
+  secrets:
+    name: secrets
+    # gitleaks lists the PR's commits through the API; the default token
+    # cannot read pull requests.
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: morgunovtech/ci/secrets@acdb4b0827be7849eb4d651dde5e9a596396ff24 # v0.3.0

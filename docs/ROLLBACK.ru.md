@@ -1,0 +1,78 @@
+# Откат — отменить каждое изменение
+
+Всё, что делает эта настройка, обратимо. Команды `adb` выполняйте с компьютера
+с подключённым телефоном (отладка по USB включена).
+
+## Приложения
+
+Каждое приложение — обычная установка; удаление `adb uninstall <пакет>`:
+
+| Приложение | Пакет |
+|---|---|
+| Termux | `com.termux` |
+| WiFiAnalyzer | `com.vrem.wifianalyzer` |
+| Binary Eye | `de.markusfisch.android.binaryeye` |
+| Markor | `net.gsantner.markor` |
+| Syncthing-Fork | `com.github.catfriend1.syncthingfork` |
+| Simple USB Terminal | `de.kai_morich.simple_usb_terminal` |
+| GPSTest | `com.android.gpstest` |
+| AndrOBD | `com.fr3ts0n.ecu.gui.androbd` |
+| PCAPdroid | `com.emanuelef.remote_capture` |
+| AirGuard | `de.seemoo.at_tracking_detection` |
+| BLE Radar | `f.cking.software` |
+
+IR Blaster (`org.nslabs.ir_blaster`), J2ME Loader (`ru.playsoftware.j2meloader`)
+и Magisk могли стоять до этого — удаляйте, только если ставили сами.
+
+## Пакеты Termux и меню `qt`
+
+- Поставлены: `openssh dnsutils jq traceroute zip unzip nmap`. Убрать в Termux:
+  `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap`.
+- `qt` лежит в `$PREFIX/bin/qt`. Убрать: `rm $PREFIX/bin/qt` и строку `qt — …`
+  из `~/.bashrc`.
+- `sshd` этой настройкой не запускается и не включается.
+
+## Раскладка главного экрана
+
+Инструменты сдвинуты в первые два ряда лаунчера 4×4. Чтобы вернуть свою
+раскладку, примените заранее сохранённую базу лаунчера:
+
+```sh
+# со своей сохранённой базой в config/launcher_4_by_4.orig.db
+scripts/qin.sh restore-launcher --apply
+```
+
+Скрипт останавливает лаунчер, кладёт файл, возвращает владельца и SELinux-метку.
+(База лаунчера уникальна для устройства/владельца и **не** входит в репозиторий —
+сохраните свою до смены раскладки.)
+
+## Модуль USB-флешки (необязательный, Magisk)
+
+Если ставили модуль USB tools:
+
+- Заменить/откатить: `magisk --install-module <ваш-модуль>.zip`, перезагрузка.
+- Удалить совсем:
+  `adb shell su -c 'touch /data/adb/modules/<модуль>/remove'`, перезагрузка, затем
+  `adb shell su -c 'rm -rf /data/adb/usbtools /data/adb/usbmode.parked'`.
+
+## ИК-пульты и макросы
+
+Пульты и макросы хранятся в данных приложения IR Blaster. Удалите пульт
+(«Ещё → Удалить») или макрос («Макросы → Действия → удалить») в приложении либо
+удалите IR Blaster. Источники ИК-кодов — в [IR.md](IR.md).
+
+## Профили J2ME
+
+- Профиль по умолчанию `QinQVGA` был настроен. Чтобы вернуть профиль, положите
+  обратно свой сохранённый `config.json` в
+  `/sdcard/Android/data/ru.playsoftware.j2meloader/files/templates/<Профиль>/`.
+- Добавленные профили `Qin128x160`, `Qin176x220`, `Qin320x240` — удалите папки:
+  `adb shell rm -r /sdcard/Android/data/ru.playsoftware.j2meloader/files/templates/Qin128x160`
+  (и так же два других).
+
+## Настройки, которые меняли на сессию
+
+- **Private DNS** ставили на `hostname` / `dns.adguard-dns.com`. Выключить:
+  `adb shell settings put global private_dns_mode off && adb shell settings delete global private_dns_specifier`.
+- **`stay_on_while_plugged_in`** вернули в `0`.
+- **Отладку по USB** выключите сами: Настройки → Для разработчиков → Отладка по USB.

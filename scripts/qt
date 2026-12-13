@@ -1,0 +1,109 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# qt — Qin quick tools. Menu by one digit; no root; every network call has a timeout.
+# Checks only addresses you type, and scans only the network you type in. No listening services.
+
+T=5   # seconds per network request
+
+ask() { printf '%s ' "$1" >&2; read -r REPLY; printf '%s' "$REPLY"; }
+pause() { printf '\n[Enter — меню] '; read -r _; }
+
+net_status() {
+  echo "== Сеть =="
+  echo "(свой IP и уровень Wi-Fi Android приложениям не показывает — это в WiFiAnalyzer)"
+  r=$(ask "Адрес роутера для ping (Enter — пропустить):")
+  [ -n "$r" ] && { ping -c 3 -W 2 "$r" | tail -2 || echo "роутер не ответил"; }
+  echo "-- интернет (1.1.1.1):"; ping -c 2 -W 2 1.1.1.1 | tail -1 || echo "нет ответа"
+  echo "-- DNS (dig example.com):"; dig +time=$T +tries=1 +short example.com || echo "DNS не ответил"
+}
+
+dns_lookup() {
+  h=$(ask "Имя (например, example.com):"); [ -z "$h" ] && return
+  for t in A AAAA MX TXT; do echo "-- $t"; dig +time=$T +tries=1 +short "$h" "$t"; done
+}
+
+http_check() {
+  u=$(ask "Адрес (https://…):"); [ -z "$u" ] && return
+  case "$u" in http://*|https://*) ;; *) u="https://$u";; esac
+  curl -sS -o /dev/null -m $((T*2)) -w 'код %{http_code}, %{time_total} с, IP %{remote_ip}, TLS %{ssl_verify_result}\n' "$u"
+  curl -sSI -m $((T*2)) "$u" | grep -iE '^(server|location|x-build|content-type):'
+}
+
+trace() {
+  h=$(ask "Куда (имя или IP):"); [ -z "$h" ] && return
+  traceroute -w 2 -q 1 -m 20 "$h"
+}
+
+net_scan() {
+  echo "== Скан сети (nmap) =="
+  echo "Только своя или рабочая сеть, с разрешения. Свой IP — в WiFiAnalyzer → «Соединение»."
+  ip=$(ask "Твой IP или шлюз (напр. 192.168.31.1):"); [ -z "$ip" ] && return
+  case "$ip" in *.*.*.*) base="${ip%.*}.0/24";; *) echo "нужен адрес вида 192.168.1.1"; return;; esac
+  echo "-- кто в сети $base (до ~40 с):"
+  timeout 70 nmap -sn -n --host-timeout 5s "$base" 2>/dev/null \
+    | awk '/scan report/{ip=$NF} /Host is up/{print "  "ip}'
+  h=$(ask "Порты какого хоста? (IP, Enter — хватит):"); [ -z "$h" ] && return
+  echo "-- открытые порты $h (топ-100, до ~30 с):"
+  timeout 50 nmap -F -n --host-timeout 25s "$h" 2>/dev/null \
+    | grep -E '[0-9]+/(tcp|udp)' || echo "  открытых портов из топ-100 не видно"
+}
+
+hash_file() {
+  echo "Файлы из ~/storage/shared (нужно разово: termux-setup-storage)."
+  f=$(ask "Путь к файлу:"); [ -z "$f" ] && return
+  [ -f "$f" ] || { echo "нет такого файла: $f"; return; }
+  sha256sum "$f"; md5sum "$f"; ls -l "$f"
+}
+
+b64() {
+  m=$(ask "1 — закодировать, 2 — раскодировать:")
+  s=$(ask "Текст:")
+  if [ "$m" = 2 ]; then printf '%s' "$s" | base64 -d; echo; else printf '%s' "$s" | base64; fi
+  echo "hex:"; printf '%s' "$s" | od -An -tx1 | tr -s ' '
+}
+
+json_fmt() {
+  f=$(ask "Путь к JSON-файлу (пусто — вставить текст):")
+  if [ -n "$f" ]; then jq . "$f"; else echo "Вставьте JSON, затем Ctrl+D:"; jq .; fi
+}
+
+device() {
+  echo "== Устройство =="
+  echo "Android $(getprop ro.build.version.release), патч $(getprop ro.build.version.security_patch)"
+  df -h "$HOME" 2>/dev/null | awk 'NR==2 {print "место: свободно", $4, "из", $2}'
+  awk '/MemTotal|MemAvailable/ {printf "%s %.1f ГБ\n", $1, $2/1048576}' /proc/meminfo
+  echo "Termux: $(dpkg-query -W -f='${Version}' termux-tools 2>/dev/null), пакетов $(dpkg-query -W 2>/dev/null | wc -l)"
+  echo "(батарея и настройки — в шторке и Настройках: приложению Android их не отдаёт)"
+}
+
+ssh_host() {
+  echo "Хосты из ~/.ssh/config:"; grep -i '^Host ' ~/.ssh/config 2>/dev/null | awk '{print "  " $2}' || echo "  (нет — см. README)"
+  h=$(ask "Хост:"); [ -z "$h" ] && return
+  ssh -o ConnectTimeout=$T "$h"
+}
+
+while true; do
+  clear
+  cat <<'M'
+  Qin quick tools
+  1  Сеть: адрес, шлюз, интернет, DNS
+  2  DNS-запрос имени
+  3  Проверить сайт (HTTP)
+  4  Маршрут (traceroute)
+  5  Сканировать сеть (кто в сети, порты)
+  6  Хеш файла (SHA-256)
+  7  Base64 / hex
+  8  JSON красиво
+  9  Устройство
+  s  SSH на свой хост
+  0  Выход
+M
+  k=$(ask ">")
+  case "$k" in
+    1) net_status;; 2) dns_lookup;; 3) http_check;; 4) trace;;
+    5) net_scan;; 6) hash_file;; 7) b64;; 8) json_fmt;; 9) device;;
+    s|S) ssh_host;;
+    0|q|"") exit 0;;
+    *) echo "нет пункта $k";;
+  esac
+  pause
+done

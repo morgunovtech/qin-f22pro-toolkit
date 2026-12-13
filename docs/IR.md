@@ -1,0 +1,46 @@
+# IR remotes and the "office mute" macro
+
+This repository does **not** bundle the `.ir` code files. They come from
+third-party databases under **GPL-3.0**, and bundling GPL-3.0 data inside this
+MIT repo would be a licensing tangle; the air-conditioner codes are also tied
+to specific household units. Instead, this page records exactly where each file
+comes from and the upstream git commit it was taken at, so you can fetch and
+verify the same bytes yourself.
+
+## Universal TV codes (the "mute all TVs" macro)
+
+The office-annoyance macros ("mute every TV in the room", "turn every TV's
+volume down") are built from the **universal TV remote** that ships in Flipper
+Zero's firmware:
+
+- File: `applications/main/infrared/resources/infrared/assets/tv.ir`
+- Repo: [github.com/flipperdevices/flipperzero-firmware](https://github.com/flipperdevices/flipperzero-firmware)
+- Commit: `2305c4eeeffb92b3362db42c2fc11737213b17da`
+- License: **GPL-3.0**
+
+The macro simply replays the `Mute` entries (or the `Vol_dn` entries) from that
+file one after another with a short delay. The macro **format** — how a macro
+is stored for the IR Blaster app — is shown in
+[`config/irblaster-macros.sample.json`](../config/irblaster-macros.sample.json).
+To rebuild the macros, extract the `Mute` / `Vol_dn` buttons from `tv.ir` and
+list them as steps in that format.
+
+## Air-conditioner codes
+
+The Midea AC codes come from the Flipper-IRDB community database:
+
+- Repo: [github.com/Lucaslhm/Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB), folder `ACs/Midea`
+- Files and the commit each was taken at:
+
+| File | Upstream commit |
+|---|---|
+| `Midea_silent_cool_26_pro.ir` | `1878e1879ed47e760ade8779c810eb97be86dce6` |
+| `Midea_MP12SVKBA3RCM.ir` | `9864374db5e06fb22cc5e356eb092e5050b0e877` |
+| `Midea_AC_MAW05R1WBL.ir` | `f1629f02dcde6b5de7ea7093883a1125d4c4754a` |
+| `Midea_WWK08CR81N.ir` | `9a43134796054af794fbd2fea4c919d11c177856` |
+
+Pick the file that matches your own unit (the model is on the sticker). TV
+remotes (LG, TCL, …) are easiest to add straight from the IR Blaster app's
+built-in database by the model number on the back of the set.
+
+Point the phone's IR transmitter at your own equipment only.
