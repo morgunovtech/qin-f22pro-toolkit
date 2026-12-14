@@ -64,7 +64,7 @@ adb install downloaded.apk
 | **TV / AC remote** | IR Blaster → *Remotes* → pick your set → aim at the device from 1–3 m. Works offline. |
 | **"Mute every TV" (office)** | IR Blaster → *Macros* → run the mute macro; it replays dozens of brand mute codes in sequence. Built from a universal TV remote — see [docs/IR.md](docs/IR.md). |
 | **Network / DNS / site check** | Termux → `qt` → `1` ping gateway/internet/DNS, `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request times out in 5 s. |
-| **Files & data** | `qt` → `5` SHA-256/MD5, `6` base64 & hex, `7` pretty-print JSON. Also `zip`, `jq`, `ssh`. |
+| **Files & data** | `qt` → `6` SHA-256 + MD5 of a file, `7` base64 / hex, `8` pretty-print JSON, `9` Android version, free space and memory, `s` SSH to your own host. Also `zip`, `jq`, `ssh`. |
 | **Who's on my LAN / open ports** | `qt` → `5` nmap: type your gateway, see live hosts, then probe one host's top-100 ports. **Your own / work network only.** |
 | **What my apps phone home to** | PCAPdroid — a local VPN on this phone only; shows which app talks to which host. |
 | **Wi-Fi around me** | WiFiAnalyzer — channels, signal, congestion. |
@@ -105,7 +105,7 @@ scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --ap
 ```
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
-menu above. No root, no listening services, every network call has a timeout.
+menu above (its prompts are in Russian; the keys are the ones in the table). No root, no listening services, every network call has a timeout.
 
 ## Rolling it back
 
@@ -131,3 +131,6 @@ Built on the work of the Termux, WiFiAnalyzer, Binary Eye, Markor, Syncthing,
 GPSTest, AndrOBD, PCAPdroid, AirGuard, BLE Radar, Simple USB Terminal, J2ME
 Loader, Magisk, Flipper Zero, and Flipper-IRDB projects. See
 [docs/APPS.md](docs/APPS.md) and [docs/IR.md](docs/IR.md) for links and licenses.
+
+---
+Built by [Semyon Morgunov](https://s.morgunov.tech) with Claude Code as pair programmer. Not affiliated with Duoqin.
