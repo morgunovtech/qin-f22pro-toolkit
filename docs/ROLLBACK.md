@@ -29,7 +29,7 @@ and Magisk may have been there before — remove only if you added them.
 - Packages added: `openssh dnsutils jq traceroute zip unzip nmap`. Remove in
   Termux: `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap`.
 - `qt` lives at `$PREFIX/bin/qt`. Remove: `rm $PREFIX/bin/qt` and delete the
-  `qt — …` line from `~/.bashrc`.
+  `qt — …` line (and `export QT_LANG=…`, if you added it) from `~/.bashrc`.
 - No `sshd` is ever started or enabled by this setup.
 
 ## Home-screen layout

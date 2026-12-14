@@ -105,7 +105,14 @@ scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --ap
 ```
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
-menu above (its prompts are in Russian; the keys are the ones in the table). No root, no listening services, every network call has a timeout.
+menu above. No root, no listening services, every network call has a timeout.
+It speaks English, or Russian when the locale is Russian (`LANG` or `LC_ALL`
+starting with `ru`). To pick the language whatever the locale:
+
+```sh
+QT_LANG=ru qt                           # this run only
+echo 'export QT_LANG=ru' >> ~/.bashrc   # every run; QT_LANG=en forces English
+```
 
 ## Rolling it back
 
