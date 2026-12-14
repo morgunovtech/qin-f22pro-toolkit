@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- README: the `qt` menu keys in the «Using it» table match the script (6 hash, 7 base64/hex, 8 JSON, 9 device, s SSH); the menu's prompts are in Russian, and the README says so.
+
+## [1.0.0] — 2026-12-13
+
 ### Added
 - First public release of the Qin F22 Pro toolkit.
 - `README.md` and its Russian twin `README.ru.md`: overview, usage, device
