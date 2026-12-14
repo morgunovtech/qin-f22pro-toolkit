@@ -1,90 +1,67 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # qt — Qin quick tools. Menu by one digit; no root; every network call has a timeout.
 # Checks only addresses you type, and scans only the network you type in. No listening services.
+# Language: English; Russian when LC_ALL / LC_MESSAGES / LANG starts with "ru".
+# QT_LANG=en or QT_LANG=ru overrides the locale.
 
+set -o pipefail   # "cmd | tail || note": the note shows when cmd fails, not only when tail does
 T=5   # seconds per network request
 
-ask() { printf '%s ' "$1" >&2; read -r REPLY; printf '%s' "$REPLY"; }
-pause() { printf '\n[Enter — меню] '; read -r _; }
+# ---- Every word the user sees. English first; the Russian block below overrides it name by
+# ---- name, so a string missing there shows in English. %s is where a value goes.
+S_MENU='  Qin quick tools
+  1  Network: gateway, internet, DNS
+  2  DNS lookup
+  3  Check a website (HTTP)
+  4  Route (traceroute)
+  5  Network scan (hosts, ports)
+  6  File hash (SHA-256)
+  7  Base64 / hex
+  8  Pretty-print JSON
+  9  Device
+  s  SSH to your own host
+  0  Exit'
+S_PAUSE='[Enter — menu]'
+S_BADKEY='no menu item %s'
+S_NET_TITLE='== Network =='
+S_NET_NOTE='(Android hides your IP and the Wi-Fi signal from apps — see WiFiAnalyzer)'
+S_NET_ROUTER='Router address to ping (Enter to skip):'
+S_NET_ROUTER_NO='the router did not answer'
+S_NET_INET='-- internet (1.1.1.1):'
+S_NET_NOANSWER='no answer'
+S_NET_DNS_NO='DNS did not answer'
+S_DNS_ASK='Name (e.g. example.com):'
+S_HTTP_ASK='Address (https://…):'
+S_HTTP_FMT='code %{http_code}, %{time_total} s, IP %{remote_ip}, TLS %{ssl_verify_result}\n'
+S_TRACE_ASK='Where to (name or IP):'
+S_SCAN_TITLE='== Network scan (nmap) =='
+S_SCAN_NOTE='Your own or work network only, with permission. Your IP is in WiFiAnalyzer.'
+S_SCAN_ASK='Your IP or gateway (e.g. 192.168.31.1):'
+S_SCAN_BAD='need an address like 192.168.1.1'
+S_SCAN_WHO='-- who is on %s (up to ~40 s):'
+S_SCAN_HOST_ASK='Ports of which host? (IP, Enter to stop):'
+S_SCAN_PORTS='-- open ports on %s (top 100, up to ~30 s):'
+S_SCAN_NONE='  no open ports among the top 100'
+S_HASH_NOTE='Files from ~/storage/shared (once: termux-setup-storage).'
+S_HASH_ASK='File path:'
+S_HASH_NOFILE='no such file: %s'
+S_B64_MODE='1 — encode, 2 — decode:'
+S_B64_TEXT='Text:'
+S_JSON_ASK='JSON file path (Enter to paste text):'
+S_JSON_PASTE='Paste JSON, then Ctrl+D:'
+S_DEV_TITLE='== Device =='
+S_DEV_ANDROID='Android %s, security patch %s'
+S_DEV_FREE='free space: %s of %s'
+S_DEV_GB='GB'
+S_DEV_TERMUX='Termux: %s, %s packages'
+S_DEV_NOTE='(battery and settings: see the notification shade and Settings — Android hides them from apps)'
+S_SSH_LIST='Hosts from ~/.ssh/config:'
+S_SSH_NONE='  (none: add a Host entry to ~/.ssh/config)'
+S_SSH_ASK='Host:'
 
-net_status() {
-  echo "== Сеть =="
-  echo "(свой IP и уровень Wi-Fi Android приложениям не показывает — это в WiFiAnalyzer)"
-  r=$(ask "Адрес роутера для ping (Enter — пропустить):")
-  [ -n "$r" ] && { ping -c 3 -W 2 "$r" | tail -2 || echo "роутер не ответил"; }
-  echo "-- интернет (1.1.1.1):"; ping -c 2 -W 2 1.1.1.1 | tail -1 || echo "нет ответа"
-  echo "-- DNS (dig example.com):"; dig +time=$T +tries=1 +short example.com || echo "DNS не ответил"
-}
-
-dns_lookup() {
-  h=$(ask "Имя (например, example.com):"); [ -z "$h" ] && return
-  for t in A AAAA MX TXT; do echo "-- $t"; dig +time=$T +tries=1 +short "$h" "$t"; done
-}
-
-http_check() {
-  u=$(ask "Адрес (https://…):"); [ -z "$u" ] && return
-  case "$u" in http://*|https://*) ;; *) u="https://$u";; esac
-  curl -sS -o /dev/null -m $((T*2)) -w 'код %{http_code}, %{time_total} с, IP %{remote_ip}, TLS %{ssl_verify_result}\n' "$u"
-  curl -sSI -m $((T*2)) "$u" | grep -iE '^(server|location|x-build|content-type):'
-}
-
-trace() {
-  h=$(ask "Куда (имя или IP):"); [ -z "$h" ] && return
-  traceroute -w 2 -q 1 -m 20 "$h"
-}
-
-net_scan() {
-  echo "== Скан сети (nmap) =="
-  echo "Только своя или рабочая сеть, с разрешения. Свой IP — в WiFiAnalyzer → «Соединение»."
-  ip=$(ask "Твой IP или шлюз (напр. 192.168.31.1):"); [ -z "$ip" ] && return
-  case "$ip" in *.*.*.*) base="${ip%.*}.0/24";; *) echo "нужен адрес вида 192.168.1.1"; return;; esac
-  echo "-- кто в сети $base (до ~40 с):"
-  timeout 70 nmap -sn -n --host-timeout 5s "$base" 2>/dev/null \
-    | awk '/scan report/{ip=$NF} /Host is up/{print "  "ip}'
-  h=$(ask "Порты какого хоста? (IP, Enter — хватит):"); [ -z "$h" ] && return
-  echo "-- открытые порты $h (топ-100, до ~30 с):"
-  timeout 50 nmap -F -n --host-timeout 25s "$h" 2>/dev/null \
-    | grep -E '[0-9]+/(tcp|udp)' || echo "  открытых портов из топ-100 не видно"
-}
-
-hash_file() {
-  echo "Файлы из ~/storage/shared (нужно разово: termux-setup-storage)."
-  f=$(ask "Путь к файлу:"); [ -z "$f" ] && return
-  [ -f "$f" ] || { echo "нет такого файла: $f"; return; }
-  sha256sum "$f"; md5sum "$f"; ls -l "$f"
-}
-
-b64() {
-  m=$(ask "1 — закодировать, 2 — раскодировать:")
-  s=$(ask "Текст:")
-  if [ "$m" = 2 ]; then printf '%s' "$s" | base64 -d; echo; else printf '%s' "$s" | base64; fi
-  echo "hex:"; printf '%s' "$s" | od -An -tx1 | tr -s ' '
-}
-
-json_fmt() {
-  f=$(ask "Путь к JSON-файлу (пусто — вставить текст):")
-  if [ -n "$f" ]; then jq . "$f"; else echo "Вставьте JSON, затем Ctrl+D:"; jq .; fi
-}
-
-device() {
-  echo "== Устройство =="
-  echo "Android $(getprop ro.build.version.release), патч $(getprop ro.build.version.security_patch)"
-  df -h "$HOME" 2>/dev/null | awk 'NR==2 {print "место: свободно", $4, "из", $2}'
-  awk '/MemTotal|MemAvailable/ {printf "%s %.1f ГБ\n", $1, $2/1048576}' /proc/meminfo
-  echo "Termux: $(dpkg-query -W -f='${Version}' termux-tools 2>/dev/null), пакетов $(dpkg-query -W 2>/dev/null | wc -l)"
-  echo "(батарея и настройки — в шторке и Настройках: приложению Android их не отдаёт)"
-}
-
-ssh_host() {
-  echo "Хосты из ~/.ssh/config:"; grep -i '^Host ' ~/.ssh/config 2>/dev/null | awk '{print "  " $2}' || echo "  (нет — см. README)"
-  h=$(ask "Хост:"); [ -z "$h" ] && return
-  ssh -o ConnectTimeout=$T "$h"
-}
-
-while true; do
-  clear
-  cat <<'M'
-  Qin quick tools
+case "${QT_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in ru*) L=ru;; *) L=en;; esac
+if [ "$L" = ru ]; then
+S_MENU='  Qin quick tools
   1  Сеть: адрес, шлюз, интернет, DNS
   2  DNS-запрос имени
   3  Проверить сайт (HTTP)
@@ -95,15 +72,137 @@ while true; do
   8  JSON красиво
   9  Устройство
   s  SSH на свой хост
-  0  Выход
-M
+  0  Выход'
+S_PAUSE='[Enter — меню]'
+S_BADKEY='нет пункта %s'
+S_NET_TITLE='== Сеть =='
+S_NET_NOTE='(свой IP и уровень Wi-Fi Android приложениям не показывает — это в WiFiAnalyzer)'
+S_NET_ROUTER='Адрес роутера для ping (Enter — пропустить):'
+S_NET_ROUTER_NO='роутер не ответил'
+S_NET_INET='-- интернет (1.1.1.1):'
+S_NET_NOANSWER='нет ответа'
+S_NET_DNS_NO='DNS не ответил'
+S_DNS_ASK='Имя (например, example.com):'
+S_HTTP_ASK='Адрес (https://…):'
+S_HTTP_FMT='код %{http_code}, %{time_total} с, IP %{remote_ip}, TLS %{ssl_verify_result}\n'
+S_TRACE_ASK='Куда (имя или IP):'
+S_SCAN_TITLE='== Скан сети (nmap) =='
+S_SCAN_NOTE='Только своя или рабочая сеть, с разрешения. Свой IP — в WiFiAnalyzer → «Соединение».'
+S_SCAN_ASK='Твой IP или шлюз (напр. 192.168.31.1):'
+S_SCAN_BAD='нужен адрес вида 192.168.1.1'
+S_SCAN_WHO='-- кто в сети %s (до ~40 с):'
+S_SCAN_HOST_ASK='Порты какого хоста? (IP, Enter — хватит):'
+S_SCAN_PORTS='-- открытые порты %s (топ-100, до ~30 с):'
+S_SCAN_NONE='  открытых портов из топ-100 не видно'
+S_HASH_NOTE='Файлы из ~/storage/shared (нужно разово: termux-setup-storage).'
+S_HASH_ASK='Путь к файлу:'
+S_HASH_NOFILE='нет такого файла: %s'
+S_B64_MODE='1 — закодировать, 2 — раскодировать:'
+S_B64_TEXT='Текст:'
+S_JSON_ASK='Путь к JSON-файлу (пусто — вставить текст):'
+S_JSON_PASTE='Вставьте JSON, затем Ctrl+D:'
+S_DEV_TITLE='== Устройство =='
+S_DEV_ANDROID='Android %s, патч %s'
+S_DEV_FREE='место: свободно %s из %s'
+S_DEV_GB='ГБ'
+S_DEV_TERMUX='Termux: %s, пакетов %s'
+S_DEV_NOTE='(батарея и настройки — в шторке и Настройках: приложению Android их не отдаёт)'
+S_SSH_LIST='Хосты из ~/.ssh/config:'
+S_SSH_NONE='  (нет — добавьте запись Host в ~/.ssh/config)'
+S_SSH_ASK='Хост:'
+fi
+
+ask() { printf '%s ' "$1" >&2; read -r REPLY; printf '%s' "$REPLY"; }
+pause() { printf '\n%s ' "$S_PAUSE"; read -r _; }
+# say FORMAT [VALUE...] — a string from the table above with its values, then a newline.
+# The format is always one of the S_ strings, never user input.
+# shellcheck disable=SC2059
+say() { local f=$1; shift; printf "$f\n" "$@"; }
+
+net_status() {
+  echo "$S_NET_TITLE"
+  echo "$S_NET_NOTE"
+  r=$(ask "$S_NET_ROUTER")
+  [ -n "$r" ] && { ping -c 3 -W 2 "$r" | tail -2 || echo "$S_NET_ROUTER_NO"; }
+  echo "$S_NET_INET"; ping -c 2 -W 2 1.1.1.1 | tail -1 || echo "$S_NET_NOANSWER"
+  echo "-- DNS (dig example.com):"; dig +time=$T +tries=1 +short example.com || echo "$S_NET_DNS_NO"
+}
+
+dns_lookup() {
+  h=$(ask "$S_DNS_ASK"); [ -z "$h" ] && return
+  for t in A AAAA MX TXT; do echo "-- $t"; dig +time=$T +tries=1 +short "$h" "$t"; done
+}
+
+http_check() {
+  u=$(ask "$S_HTTP_ASK"); [ -z "$u" ] && return
+  case "$u" in http://*|https://*) ;; *) u="https://$u";; esac
+  curl -sS -o /dev/null -m $((T*2)) -w "$S_HTTP_FMT" "$u"
+  curl -sSI -m $((T*2)) "$u" | grep -iE '^(server|location|x-build|content-type):'
+}
+
+trace() {
+  h=$(ask "$S_TRACE_ASK"); [ -z "$h" ] && return
+  traceroute -w 2 -q 1 -m 20 "$h"
+}
+
+net_scan() {
+  echo "$S_SCAN_TITLE"
+  echo "$S_SCAN_NOTE"
+  ip=$(ask "$S_SCAN_ASK"); [ -z "$ip" ] && return
+  case "$ip" in *.*.*.*) base="${ip%.*}.0/24";; *) echo "$S_SCAN_BAD"; return;; esac
+  say "$S_SCAN_WHO" "$base"
+  timeout 70 nmap -sn -n --host-timeout 5s "$base" 2>/dev/null \
+    | awk '/scan report/{ip=$NF} /Host is up/{print "  "ip}'
+  h=$(ask "$S_SCAN_HOST_ASK"); [ -z "$h" ] && return
+  say "$S_SCAN_PORTS" "$h"
+  timeout 50 nmap -F -n --host-timeout 25s "$h" 2>/dev/null \
+    | grep -E '[0-9]+/(tcp|udp)' || echo "$S_SCAN_NONE"
+}
+
+hash_file() {
+  echo "$S_HASH_NOTE"
+  f=$(ask "$S_HASH_ASK"); [ -z "$f" ] && return
+  [ -f "$f" ] || { say "$S_HASH_NOFILE" "$f"; return; }
+  sha256sum "$f"; md5sum "$f"; ls -l "$f"
+}
+
+b64() {
+  m=$(ask "$S_B64_MODE")
+  s=$(ask "$S_B64_TEXT")
+  if [ "$m" = 2 ]; then printf '%s' "$s" | base64 -d; echo; else printf '%s' "$s" | base64; fi
+  echo "hex:"; printf '%s' "$s" | od -An -tx1 | tr -s ' '
+}
+
+json_fmt() {
+  f=$(ask "$S_JSON_ASK")
+  if [ -n "$f" ]; then jq . "$f"; else echo "$S_JSON_PASTE"; jq .; fi
+}
+
+device() {
+  echo "$S_DEV_TITLE"
+  say "$S_DEV_ANDROID" "$(getprop ro.build.version.release)" "$(getprop ro.build.version.security_patch)"
+  df -h "$HOME" 2>/dev/null | awk -v f="$S_DEV_FREE" 'NR==2 {printf f "\n", $4, $2}'
+  awk -v u="$S_DEV_GB" '/MemTotal|MemAvailable/ {printf "%s %.1f %s\n", $1, $2/1048576, u}' /proc/meminfo
+  say "$S_DEV_TERMUX" "$(dpkg-query -W -f='${Version}' termux-tools 2>/dev/null)" "$(dpkg-query -W 2>/dev/null | wc -l)"
+  echo "$S_DEV_NOTE"
+}
+
+ssh_host() {
+  echo "$S_SSH_LIST"; grep -i '^Host ' ~/.ssh/config 2>/dev/null | awk '{print "  " $2}' || echo "$S_SSH_NONE"
+  h=$(ask "$S_SSH_ASK"); [ -z "$h" ] && return
+  ssh -o ConnectTimeout=$T "$h"
+}
+
+while true; do
+  clear
+  printf '%s\n' "$S_MENU"
   k=$(ask ">")
   case "$k" in
     1) net_status;; 2) dns_lookup;; 3) http_check;; 4) trace;;
     5) net_scan;; 6) hash_file;; 7) b64;; 8) json_fmt;; 9) device;;
     s|S) ssh_host;;
     0|q|"") exit 0;;
-    *) echo "нет пункта $k";;
+    *) say "$S_BADKEY" "$k";;
   esac
   pause
 done

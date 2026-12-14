@@ -29,7 +29,7 @@ IR Blaster (`org.nslabs.ir_blaster`), J2ME Loader (`ru.playsoftware.j2meloader`)
 - Поставлены: `openssh dnsutils jq traceroute zip unzip nmap`. Убрать в Termux:
   `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap`.
 - `qt` лежит в `$PREFIX/bin/qt`. Убрать: `rm $PREFIX/bin/qt` и строку `qt — …`
-  из `~/.bashrc`.
+  (и `export QT_LANG=…`, если добавляли) из `~/.bashrc`.
 - `sshd` этой настройкой не запускается и не включается.
 
 ## Раскладка главного экрана
