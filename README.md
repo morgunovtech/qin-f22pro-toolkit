@@ -102,12 +102,14 @@ changes security settings, and copies no secrets.
 scripts/qin.sh check              # read-only: are all apps, settings, profiles, qt in place?
 scripts/qin.sh backup             # copy settings + J2ME saves into backup/<date>/ (git-ignored)
 scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --apply)
+scripts/qin.sh restore-launcher [--apply]  # home-screen layout from config/launcher_4_by_4.db (docs/ROLLBACK.md)
 ```
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
 menu above. No root, no listening services, every network call has a timeout.
-It speaks English, or Russian when the locale is Russian (`LANG` or `LC_ALL`
-starting with `ru`). To pick the language whatever the locale:
+It speaks English, or Russian when the locale is Russian (`LC_ALL`,
+`LC_MESSAGES` or `LANG` starting with `ru`). To pick the language whatever the
+locale:
 
 ```sh
 QT_LANG=ru qt                           # this run only

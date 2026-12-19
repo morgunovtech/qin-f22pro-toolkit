@@ -14,7 +14,10 @@ TX='export PREFIX=/data/data/com.termux/files/usr HOME=/data/data/com.termux/fil
 
 ok()   { printf '  ok    %s\n' "$*"; }
 bad()  { printf '  MISS  %s\n' "$*"; FAIL=$((FAIL+1)); }
-run()  { if [ $APPLY = 1 ]; then echo "  run   $*"; eval "$@"; else echo "  would $*"; fi; }
+run()  { if [ $APPLY = 1 ]; then echo "  run   $*"; eval "$@" || { printf '  FAIL  the command above\n'; FAIL=$((FAIL+1)); return 1; }; else echo "  would $*"; fi; }
+is_owner() { case $1 in *[!0-9:]*|*:*:*|:*|*:) return 1;; *:*) return 0;; *) return 1;; esac; }
+# got FILE WHAT — keep FILE if the copy wrote something; else drop the empty file and count it.
+got()  { if [ -s "$1" ]; then ok "$2"; else rm -f "$1"; bad "$2 — not copied"; fi; }
 FAIL=0
 
 preflight() {
@@ -63,29 +66,39 @@ check() {
 backup() {
   B="$ROOT/backup/$(date +%Y-%m-%d_%H%M)"; mkdir -p "$B"
   echo "== into $B"
-  adb pull "$J/templates" "$B/j2me-templates" >/dev/null && ok "J2ME profiles"
-  for d in data configs; do adb shell "[ -d $J/$d ]" && adb pull "$J/$d" "$B/j2me-$d" >/dev/null && ok "J2ME $d (saves/per-game settings)"; done
-  adb shell "[ -d $J/converted ]" && adb shell "ls $J/converted" > "$B/j2me-games.txt" && ok "J2ME game list (games themselves: keep your .jar files)"
-  adb shell su -c "'cd /data/data/org.nslabs.ir_blaster && tar cf - app_flutter shared_prefs files/macros.json 2>/dev/null'" > "$B/irblaster.tar" && ok "IR Blaster remotes+macros ($(wc -c <"$B/irblaster.tar" | tr -d ' ') bytes)"
-  adb shell su -c "'cat /data/data/com.android.launcher3/databases/launcher_4_by_4.db'" > "$B/launcher_4_by_4.db" && ok "home-screen layout"
-  adb shell run-as com.termux cat /data/data/com.termux/files/usr/bin/qt > "$B/qt" && ok "qt"
+  adb pull "$J/templates" "$B/j2me-templates" >/dev/null && ok "J2ME profiles" || bad "J2ME profiles — not copied"
+  for d in data configs; do adb shell "[ -d $J/$d ]" || continue; adb pull "$J/$d" "$B/j2me-$d" >/dev/null && ok "J2ME $d (saves/per-game settings)" || bad "J2ME $d — not copied"; done
+  if adb shell "[ -d $J/converted ]"; then adb shell "ls $J/converted" > "$B/j2me-games.txt"; got "$B/j2me-games.txt" "J2ME game list (games themselves: keep your .jar files)"; fi
+  adb shell su -c "'cd /data/data/org.nslabs.ir_blaster && tar cf - app_flutter shared_prefs files/macros.json 2>/dev/null'" > "$B/irblaster.tar"
+  got "$B/irblaster.tar" "IR Blaster remotes+macros (root)"
+  adb shell su -c "'cat /data/data/com.android.launcher3/databases/launcher_4_by_4.db'" > "$B/launcher_4_by_4.db"
+  got "$B/launcher_4_by_4.db" "home-screen layout (root)"
+  adb shell run-as com.termux cat /data/data/com.termux/files/usr/bin/qt > "$B/qt"; got "$B/qt" "qt"
   adb shell run-as com.termux cat /data/data/com.termux/files/home/.bashrc > "$B/termux.bashrc" 2>/dev/null
+  [ -s "$B/termux.bashrc" ] || rm -f "$B/termux.bashrc"
   adb shell run-as com.termux cat /data/data/com.termux/files/home/.ssh/config > "$B/termux-ssh-config" 2>/dev/null
   [ -s "$B/termux-ssh-config" ] && ok "ssh config (no keys)" || rm -f "$B/termux-ssh-config"
   adb shell "[ -d $J/data ]" || echo "  note  no J2ME saves yet (no games installed)"
-  (cd "$B" && find . -type f ! -name SHA256SUMS -exec shasum -a 256 {} + > SHA256SUMS) && ok "SHA256SUMS written"
+  (cd "$B" && find . -type f ! -name SHA256SUMS -exec shasum -a 256 {} + > SHA256SUMS) && ok "SHA256SUMS written" || bad "SHA256SUMS"
   echo "  not copied on purpose: Syncthing keys/config, Termux ~/.ssh keys, app accounts"
+  echo "== result: $FAIL not copied"
 }
 
 restore() {
   [ $APPLY = 1 ] && echo "== restore (APPLY)" || echo "== restore (dry-run; add --apply)"
   for p in $PKGS; do
     adb shell pm path "$p" >/dev/null 2>&1 && { ok "$p present — left as is"; continue; }
-    a=$(apk_for "$p"); [ -n "$a" ] && [ -f "$a" ] && run adb install "'$a'" || echo "  manual $p — no APK here (IR Blaster/J2ME: install from their GitHub releases)"
+    a=$(apk_for "$p")
+    if [ -n "$a" ] && [ -f "$a" ]; then run adb install "'$a'"
+    else echo "  manual $p — no APK here (IR Blaster/J2ME: install from their GitHub releases)"; fi
   done
   for t in QinQVGA Qin128x160 Qin176x220 Qin320x240; do
     adb shell "[ -f $J/templates/$t/config.json ]" && { ok "profile $t present"; continue; }
-    own=$(adb shell stat -c %u:%g $J/templates | tr -d '\r')
+    # uid:gid for the new folder: of templates/, or of the app's files/ when templates/ is not there yet.
+    # It goes into a root shell, so only digits are accepted.
+    own=$(adb shell stat -c %u:%g $J/templates 2>/dev/null | tr -d '\r')
+    is_owner "$own" || own=$(adb shell stat -c %u:%g $J 2>/dev/null | tr -d '\r')
+    is_owner "$own" || { bad "profile $t — owner of $J unreadable ('$own'): open J2ME Loader once"; continue; }
     run "adb shell mkdir -p $J/templates/$t && adb push config/j2me-templates/$t/config.json $J/templates/$t/config.json >/dev/null && adb shell su -c \"'chown -R $own $J/templates/$t; chmod 2770 $J/templates/$t; chmod 660 $J/templates/$t/config.json'\""
   done
   if adb shell run-as com.termux /system/bin/sh -c "'[ -x /data/data/com.termux/files/usr/bin/qt ]'"; then ok "qt present"
@@ -93,17 +106,18 @@ restore() {
   d=$(adb shell settings get global private_dns_mode | tr -d '\r')
   [ "$d" = hostname ] && ok "Private DNS hostname" || run "adb shell settings put global private_dns_mode hostname && adb shell settings put global private_dns_specifier dns.adguard-dns.com"
   echo "  manual: IR remotes (IR Blaster → Настройки → Резервное копирование → Импорт), Syncthing pairing, app permissions on first use"
+  [ $APPLY = 1 ] && echo "== result: $FAIL failed"
 }
 
 restore_launcher() {
-  f=config/launcher_4_by_4.db; [ -f "$f" ] || { echo "no $f"; exit 1; }
+  f=config/launcher_4_by_4.db; [ -s "$f" ] || { echo "no $f, or it is empty"; exit 1; }
   run "adb push $f /data/local/tmp/l.db >/dev/null && adb shell su -c \"'am force-stop com.android.launcher3; D=/data/data/com.android.launcher3/databases; O=\\\$(stat -c %u:%g \\\$D); cp /data/local/tmp/l.db \\\$D/launcher_4_by_4.db; rm -f \\\$D/launcher_4_by_4.db-journal; chown \\\$O \\\$D/launcher_4_by_4.db; chmod 660 \\\$D/launcher_4_by_4.db; restorecon \\\$D/launcher_4_by_4.db; rm /data/local/tmp/l.db'\" && adb shell input keyevent KEYCODE_HOME"
 }
 
 case "${1:-}" in
-  check) preflight; check;;
-  backup) preflight; backup;;
-  restore) preflight; restore;;
-  restore-launcher) preflight; restore_launcher;;
-  *) sed -n '2,8p' "$0"; exit 1;;
+  check) preflight; check; [ "$FAIL" = 0 ];;
+  backup) preflight; backup; [ "$FAIL" = 0 ];;
+  restore) preflight; restore; [ "$FAIL" = 0 ];;
+  restore-launcher) preflight; restore_launcher; [ "$FAIL" = 0 ];;
+  *) sed -n '2,7p' "$ROOT/scripts/${0##*/}"; exit 1;;
 esac

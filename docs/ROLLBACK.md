@@ -38,7 +38,8 @@ The tools were moved into the first two rows of a 4×4 launcher. To restore your
 own layout, re-apply a launcher database you exported earlier:
 
 ```sh
-# with your own exported launcher DB at config/launcher_4_by_4.orig.db
+# with your own saved launcher DB copied to config/launcher_4_by_4.db
+# (scripts/qin.sh backup saves it as backup/<date>/launcher_4_by_4.db)
 scripts/qin.sh restore-launcher --apply
 ```
 

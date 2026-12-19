@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-19
+
+### Fixed
+- `qt`: the «-- who is on …» and «-- open ports on …» lines of the network
+  scan were never printed (`printf` read the leading `--` as an option).
+- `qt`: a network scan whose `nmap` is missing or runs out of time says so
+  instead of «no open ports among the top 100», and a host that did not answer
+  is named as such instead of having no open ports.
+- `qin.sh backup`: a copy that fails (no root, `run-as` refused, `adb pull`
+  failed) is reported and counted instead of passing in silence, and its empty
+  file is no longer left in the backup and in `SHA256SUMS`.
+- `qin.sh restore-launcher` refuses an empty `config/launcher_4_by_4.db` (as
+  an older failed backup could leave) instead of writing it over the home
+  screen.
+- `qin.sh restore --apply`: a failed command is reported and counted; a failed
+  `adb install` no longer reads «no APK here».
+- `qin.sh restore`: the folder owner read from the phone goes into the root
+  shell only as `uid:gid` digits, and comes from the app's `files/` folder when
+  `templates/` is not there yet (it used to be an empty `chown`).
+- `qin.sh check`, `backup`, `restore` and `restore-launcher` exit non-zero when
+  something is missing or failed; the usage text no longer ends in `set -u` and
+  prints when the script is called from another folder.
+- Docs: `docs/ROLLBACK*.md` name the file `restore-launcher` reads
+  (`config/launcher_4_by_4.db`, not `.orig.db`) and where `backup` saves it;
+  README and README.ru list `restore-launcher` and `LC_MESSAGES`; README.ru
+  links the Russian rollback page.
+- CI: the workflow's token is read-only by default (`permissions: contents: read`).
+
 ## [1.1.0] — 2026-12-14
 
 ### Added

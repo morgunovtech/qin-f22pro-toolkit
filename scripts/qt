@@ -42,6 +42,8 @@ S_SCAN_WHO='-- who is on %s (up to ~40 s):'
 S_SCAN_HOST_ASK='Ports of which host? (IP, Enter to stop):'
 S_SCAN_PORTS='-- open ports on %s (top 100, up to ~30 s):'
 S_SCAN_NONE='  no open ports among the top 100'
+S_SCAN_FAIL='  nmap did not finish (not installed, or out of time) — no result'
+S_SCAN_NOHOST='  %s did not answer (off, blocks ping, or too slow) — ports not checked'
 S_HASH_NOTE='Files from ~/storage/shared (once: termux-setup-storage).'
 S_HASH_ASK='File path:'
 S_HASH_NOFILE='no such file: %s'
@@ -94,6 +96,8 @@ S_SCAN_WHO='-- кто в сети %s (до ~40 с):'
 S_SCAN_HOST_ASK='Порты какого хоста? (IP, Enter — хватит):'
 S_SCAN_PORTS='-- открытые порты %s (топ-100, до ~30 с):'
 S_SCAN_NONE='  открытых портов из топ-100 не видно'
+S_SCAN_FAIL='  nmap не отработал (не установлен или не уложился во время) — результата нет'
+S_SCAN_NOHOST='  %s не ответил (выключен, не отвечает на ping или слишком медленный) — порты не проверены'
 S_HASH_NOTE='Файлы из ~/storage/shared (нужно разово: termux-setup-storage).'
 S_HASH_ASK='Путь к файлу:'
 S_HASH_NOFILE='нет такого файла: %s'
@@ -117,7 +121,7 @@ pause() { printf '\n%s ' "$S_PAUSE"; read -r _; }
 # say FORMAT [VALUE...] — a string from the table above with its values, then a newline.
 # The format is always one of the S_ strings, never user input.
 # shellcheck disable=SC2059
-say() { local f=$1; shift; printf "$f\n" "$@"; }
+say() { local f=$1; shift; printf -- "$f\n" "$@"; }   # -- : some formats start with "--"
 
 net_status() {
   echo "$S_NET_TITLE"
@@ -151,12 +155,16 @@ net_scan() {
   ip=$(ask "$S_SCAN_ASK"); [ -z "$ip" ] && return
   case "$ip" in *.*.*.*) base="${ip%.*}.0/24";; *) echo "$S_SCAN_BAD"; return;; esac
   say "$S_SCAN_WHO" "$base"
-  timeout 70 nmap -sn -n --host-timeout 5s "$base" 2>/dev/null \
-    | awk '/scan report/{ip=$NF} /Host is up/{print "  "ip}'
+  # A failed or timed-out nmap says so, never "no hosts" or "no open ports".
+  out=$(timeout 70 nmap -sn -n --host-timeout 5s "$base" 2>/dev/null) || { echo "$S_SCAN_FAIL"; return; }
+  printf '%s\n' "$out" | awk '/scan report/{ip=$NF} /Host is up/{print "  "ip}'
   h=$(ask "$S_SCAN_HOST_ASK"); [ -z "$h" ] && return
   say "$S_SCAN_PORTS" "$h"
-  timeout 50 nmap -F -n --host-timeout 25s "$h" 2>/dev/null \
-    | grep -E '[0-9]+/(tcp|udp)' || echo "$S_SCAN_NONE"
+  out=$(timeout 50 nmap -F -n --host-timeout 25s "$h" 2>/dev/null) || { echo "$S_SCAN_FAIL"; return; }
+  case "$out" in
+    *"Host is up"*) printf '%s\n' "$out" | grep -E '[0-9]+/(tcp|udp)' || echo "$S_SCAN_NONE";;
+    *) say "$S_SCAN_NOHOST" "$h";;
+  esac
 }
 
 hash_file() {

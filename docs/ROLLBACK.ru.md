@@ -38,7 +38,8 @@ IR Blaster (`org.nslabs.ir_blaster`), J2ME Loader (`ru.playsoftware.j2meloader`)
 раскладку, примените заранее сохранённую базу лаунчера:
 
 ```sh
-# со своей сохранённой базой в config/launcher_4_by_4.orig.db
+# своя сохранённая база, скопированная в config/launcher_4_by_4.db
+# (scripts/qin.sh backup сохраняет её как backup/<дата>/launcher_4_by_4.db)
 scripts/qin.sh restore-launcher --apply
 ```
 
