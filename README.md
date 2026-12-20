@@ -63,7 +63,7 @@ adb install downloaded.apk
 |---|---|
 | **TV / AC remote** | IR Blaster → *Remotes* → pick your set → aim at the device from 1–3 m. Works offline. |
 | **"Mute every TV" (office)** | IR Blaster → *Macros* → run the mute macro; it replays dozens of brand mute codes in sequence. Built from a universal TV remote — see [docs/IR.md](docs/IR.md). |
-| **Network / DNS / site check** | Termux → `qt` → `1` ping gateway/internet/DNS, `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request times out in 5 s. |
+| **Network / DNS / site check** | Termux → `qt` → `1` ping gateway/internet/DNS, `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request has a time limit: 2 s a ping reply or a hop, 5 s a DNS query, 10 s an HTTP request. |
 | **Files & data** | `qt` → `6` SHA-256 + MD5 of a file, `7` base64 / hex, `8` pretty-print JSON, `9` Android version, free space and memory, `s` SSH to your own host. Also `zip`, `jq`, `ssh`. |
 | **Who's on my LAN / open ports** | `qt` → `5` nmap: type your gateway, see live hosts, then probe one host's top-100 ports. **Your own / work network only.** |
 | **What my apps phone home to** | PCAPdroid — a local VPN on this phone only; shows which app talks to which host. |
@@ -104,6 +104,11 @@ scripts/qin.sh backup             # copy settings + J2ME saves into backup/<date
 scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --apply)
 scripts/qin.sh restore-launcher [--apply]  # home-screen layout from config/launcher_4_by_4.db (docs/ROLLBACK.md)
 ```
+
+`restore` puts back a missing app only from an APK you downloaded into `apk/`
+(git-ignored) under the file name `apk_for` in `qin.sh` expects; otherwise it
+names the app for you to install. It also puts back the J2ME profiles, `qt` and
+Private DNS (`dns.adguard-dns.com`).
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
 menu above. No root, no listening services, every network call has a timeout.
