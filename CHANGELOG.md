@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-24
+
+### Added
+- `qin.sh games [--apply]`: sets the screen size of each game installed in J2ME
+  Loader from the game's own manifest or full-screen pictures. The previous
+  settings are saved in `backup/`; a game whose size cannot be told is left as is.
+
 ## [1.1.1] — 2026-12-19
 
 ### Fixed

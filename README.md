@@ -103,12 +103,20 @@ scripts/qin.sh check              # read-only: are all apps, settings, profiles,
 scripts/qin.sh backup             # copy settings + J2ME saves into backup/<date>/ (git-ignored)
 scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --apply)
 scripts/qin.sh restore-launcher [--apply]  # home-screen layout from config/launcher_4_by_4.db (docs/ROLLBACK.md)
+scripts/qin.sh games [--apply]    # set each J2ME game's screen size from its own files (dry-run unless --apply)
 ```
 
 `restore` puts back a missing app only from an APK you downloaded into `apk/`
 (git-ignored) under the file name `apk_for` in `qin.sh` expects; otherwise it
 names the app for you to install. It also puts back the J2ME profiles, `qt` and
 Private DNS (`dns.adguard-dns.com`).
+
+`games` saves you from guessing the resolution: install the game in J2ME
+Loader, connect the phone and run it. It reads the size from the game's manifest
+or its full-screen pictures. A game that already has settings gets only a new
+width and height, and the old file is saved in `backup/`; a game without settings
+gets the closest profile. When the files do not tell the size, the game is left
+as is. It overwrites a size you picked by hand, so look at the dry run first.
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
 menu above. No root, no listening services, every network call has a timeout.

@@ -4,6 +4,7 @@
 #   qin.sh backup             copy settings and game saves from the phone into ../backup/<date>/
 #   qin.sh restore [--apply]  put back what is missing (dry-run unless --apply)
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db
+#   qin.sh games [--apply]    set each J2ME game's screen size from the game's own files (dry-run unless --apply)
 # Never flashes, resets, uninstalls or changes security settings. No secrets are copied.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -114,10 +115,79 @@ restore_launcher() {
   run "adb push $f /data/local/tmp/l.db >/dev/null && adb shell su -c \"'am force-stop com.android.launcher3; D=/data/data/com.android.launcher3/databases; O=\\\$(stat -c %u:%g \\\$D); cp /data/local/tmp/l.db \\\$D/launcher_4_by_4.db; rm -f \\\$D/launcher_4_by_4.db-journal; chown \\\$O \\\$D/launcher_4_by_4.db; chmod 660 \\\$D/launcher_4_by_4.db; restorecon \\\$D/launcher_4_by_4.db; rm /data/local/tmp/l.db'\" && adb shell input keyevent KEYCODE_HOME"
 }
 
+# Screens J2ME games were made for. 128x128 is left out: it is also the usual 3D texture size.
+SCREENS=" 128x160 132x176 176x208 176x220 208x208 208x320 240x320 320x240 240x400 400x240 240x432 352x416 416x352 360x640 640x360 480x640 640x480 480x800 800x480 "
+
+# game_size CONF JAR — print "WxH reason"; nothing when the files do not tell.
+game_size() {
+  s=$(grep -iE '^(Nokia-MIDlet-(Original|Target)-Display-Size|MIDlet-Screen-Size) *:' "$1" 2>/dev/null | head -1 | sed -nE 's/^[^:]*:[^0-9]*([0-9]+)[^0-9]+([0-9]+).*/\1x\2/p')
+  case "$SCREENS" in *" ${s:-none} "*) echo "$s manifest"; return;; esac
+  # Bytes 16-23 of a PNG are its width and height. The most frequent screen-sized picture wins.
+  unzip -Z1 "$2" 2>/dev/null | grep -iE '^[^-].*\.png$' | while IFS= read -r f; do
+    unzip -p "$2" "$f" </dev/null 2>/dev/null | od -An -tu1 -j16 -N8 2>/dev/null | awk 'NF==8 {print ($3*256+$4) "x" ($7*256+$8)}'
+  done | sort | uniq -c | sort -rn | while read -r n s; do
+    case "$SCREENS" in *" $s "*) echo "$s $n full-screen picture(s)"; break;; esac
+  done
+}
+
+# sq TEXT — quote for the phone's shell (game names have spaces and apostrophes).
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+conf_num() { sed -nE "s/.*\"$2\": *([0-9]+).*/\1/p" "$1" | head -1; }
+
+games() {
+  if [ $APPLY = 1 ]; then echo "== games (APPLY)"; else echo "== games (dry-run; add --apply)"; fi
+  command -v unzip >/dev/null || { echo "unzip not found"; exit 2; }
+  T=$(mktemp -d) || exit 1
+  trap 'rm -rf "$T"' EXIT
+  adb shell "ls -1 $J/converted" 2>/dev/null </dev/null | tr -d '\r' > "$T/list"
+  [ -s "$T/list" ] || { echo "  no games installed in J2ME Loader"; return; }
+  SAVED="$ROOT/backup/$(date +%Y-%m-%d_%H%M%S)-games"
+  while IFS= read -r g <&3; do
+    rm -f "$T/res.jar" "$T/conf" "$T/old" "$T/new" "$T/back"
+    adb pull "$J/converted/$g/res.jar" "$T/res.jar" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
+    adb pull "$J/converted/$g/converted.dex.conf" "$T/conf" >/dev/null 2>&1 </dev/null
+    adb pull "$J/configs/$g/config.json" "$T/old" >/dev/null 2>&1 </dev/null
+    now="no settings yet"
+    [ -s "$T/old" ] && now="$(conf_num "$T/old" ScreenWidth)x$(conf_num "$T/old" ScreenHeight)"
+    found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
+    [ -n "$size" ] || { echo "  ?     $g — size unknown, left as is ($now)"; continue; }
+    [ "$size" = "$now" ] && { ok "$g $size"; continue; }
+    w=${size%x*}; h=${size#*x}
+    if [ -s "$T/old" ]; then src="$T/old"
+    else
+      min=$w; [ "$h" -lt "$min" ] && min=$h
+      if [ "$min" -lt 176 ]; then t=Qin128x160; elif [ "$min" -lt 240 ]; then t=Qin176x220; else t=QinQVGA; fi
+      # The phone's copy of the profile first: it may carry the owner's own changes.
+      adb pull "$J/templates/$t/config.json" "$T/tpl" >/dev/null 2>&1 </dev/null || cp "config/j2me-templates/$t/config.json" "$T/tpl"
+      src="$T/tpl"
+    fi
+    sed -E "s/(\"ScreenWidth\": *)[0-9]+/\\1$w/; s/(\"ScreenHeight\": *)[0-9]+/\\1$h/" "$src" > "$T/new"
+    [ "$(conf_num "$T/new" ScreenWidth)x$(conf_num "$T/new" ScreenHeight)" = "$size" ] || { bad "$g — settings file not understood"; continue; }
+    if [ $APPLY = 0 ]; then echo "  would $g: $now -> $size ($why)"; continue; fi
+    c=$(sq "$J/configs/$g")
+    if [ -s "$T/old" ]; then
+      { mkdir -p "$SAVED/$g" && cp "$T/old" "$SAVED/$g/config.json"; } || { bad "$g — old settings not saved, left as is"; continue; }
+      adb shell "cat > $c/config.json" < "$T/new"
+    else
+      own=$(adb shell stat -c %u:%g "$J/converted" 2>/dev/null </dev/null | tr -d '\r')
+      is_owner "$own" || { bad "$g — owner of $J unreadable ('$own')"; continue; }
+      adb shell "mkdir -p $c && cat > $c/config.json" < "$T/new"
+      # Root only hands the new folder to J2ME Loader. The name goes in on stdin, not through a second quoting.
+      printf 'chown -R %s %s; chmod 2770 %s; chmod 660 %s/config.json\n' "$own" "$c" "$c" "$c" | adb shell su >/dev/null 2>&1
+    fi
+    adb pull "$J/configs/$g/config.json" "$T/back" >/dev/null 2>&1 </dev/null
+    if cmp -s "$T/new" "$T/back"; then ok "$g: $now -> $size ($why)"; else bad "$g — not written"; fi
+  done 3< "$T/list"
+  [ -d "$SAVED" ] && echo "  previous settings: ${SAVED#"$ROOT"/}"
+  echo "== result: $FAIL failed"
+}
+
 case "${1:-}" in
+  games) preflight; games; [ "$FAIL" = 0 ];;
   check) preflight; check; [ "$FAIL" = 0 ];;
   backup) preflight; backup; [ "$FAIL" = 0 ];;
   restore) preflight; restore; [ "$FAIL" = 0 ];;
   restore-launcher) preflight; restore_launcher; [ "$FAIL" = 0 ];;
-  *) sed -n '2,7p' "$ROOT/scripts/${0##*/}"; exit 1;;
+  *) sed -n '2,8p' "$ROOT/scripts/${0##*/}"; exit 1;;
 esac
