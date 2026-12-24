@@ -114,7 +114,7 @@ Private DNS (`dns.adguard-dns.com`).
 `games` saves you from guessing the resolution: install the game in J2ME
 Loader, connect the phone and run it. It reads the size from the game's manifest
 or its full-screen pictures. A game that already has settings gets only a new
-width and height, and the old file is saved in `backup/`; a game without settings
+width and height (and is fitted to the screen if it would be cut off), and the old file is saved in `backup/`; a game without settings
 gets the closest profile. When the files do not tell the size, the game is left
 as is. It overwrites a size you picked by hand, so look at the dry run first.
 

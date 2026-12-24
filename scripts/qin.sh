@@ -139,6 +139,13 @@ sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 conf_num() { sed -nE "s/.*\"$2\": *([0-9]+).*/\1/p" "$1" | head -1; }
 
+# crops FILE W H — true when "as is" scaling (type 0) at the file's percentage does not fit the 640x960 screen.
+crops() {
+  [ "$(conf_num "$1" ScreenScaleType)" = 0 ] || return 1
+  z=$(conf_num "$1" ScreenScaleRatio); z=${z:-100}
+  [ $(($2 * z / 100)) -gt 640 ] || [ $(($3 * z / 100)) -gt 960 ]
+}
+
 games() {
   if [ $APPLY = 1 ]; then echo "== games (APPLY)"; else echo "== games (dry-run; add --apply)"; fi
   command -v unzip >/dev/null || { echo "unzip not found"; exit 2; }
@@ -164,8 +171,11 @@ games() {
     [ -s "$T/old" ] && now="$(conf_num "$T/old" ScreenWidth)x$(conf_num "$T/old" ScreenHeight)"
     found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
     [ -n "$size" ] || { echo "  ?     $g — size unknown, left as is ($now)"; continue; }
-    [ "$size" = "$now" ] && { ok "$g $size"; continue; }
     w=${size%x*}; h=${size#*x}
+    if [ "$size" = "$now" ]; then
+      crops "$T/old" "$w" "$h" || { ok "$g $size"; continue; }
+      why="the picture was cut off, now fitted"
+    fi
     if [ -s "$T/old" ]; then src="$T/old"
     else
       min=$w; [ "$h" -lt "$min" ] && min=$h
@@ -175,6 +185,9 @@ games() {
       src="$T/tpl"
     fi
     sed -E "s/(\"ScreenWidth\": *)[0-9]+/\\1$w/; s/(\"ScreenHeight\": *)[0-9]+/\\1$h/" "$src" > "$T/new"
+    if crops "$T/new" "$w" "$h"; then
+      sed -E 's/("ScreenScaleType": *)0/\11/' "$T/new" > "$T/fit" && mv "$T/fit" "$T/new"
+    fi
     [ "$(conf_num "$T/new" ScreenWidth)x$(conf_num "$T/new" ScreenHeight)" = "$size" ] || { bad "$g — settings file not understood"; continue; }
     if [ $APPLY = 0 ]; then echo "  would $g: $now -> $size ($why)"; continue; fi
     if [ -s "$T/old" ]; then
@@ -188,8 +201,9 @@ games() {
       printf 'chown -R %s %s && chmod 2770 %s && chmod 660 %s/config.json\n' "$own" "$c" "$c" "$c" | adb shell su >/dev/null 2>&1
       if [ "$(adb shell "stat -c %u:%g $c/config.json" 2>/dev/null </dev/null | tr -d '\r')" != "$own" ]; then
         # Only what was made a moment ago: this game had no settings.
-        adb shell "rm -f $c/config.json; rmdir $c" >/dev/null 2>&1 </dev/null
-        bad "$g — could not hand the settings to J2ME Loader (root refused?), nothing left behind"; continue
+        left=$(adb shell "rm -f $c/config.json; rmdir $c; [ -e $c ] || echo gone" 2>/dev/null </dev/null | tr -d '\r')
+        [ "$left" = gone ] && left="nothing left behind" || left="delete configs/$g in the app's folder by hand"
+        bad "$g — could not hand the settings to J2ME Loader (root refused?), $left"; continue
       fi
     fi
     adb pull "$J/configs/$g/config.json" "$T/back" >/dev/null 2>&1 </dev/null
