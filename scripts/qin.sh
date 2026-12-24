@@ -120,14 +120,18 @@ SCREENS=" 128x160 132x176 176x208 176x220 208x208 208x320 240x320 320x240 240x40
 
 # game_size CONF JAR — print "WxH reason"; nothing when the files do not tell.
 game_size() {
-  s=$(grep -iE '^(Nokia-MIDlet-(Original|Target)-Display-Size|MIDlet-Screen-Size) *:' "$1" 2>/dev/null | head -1 | sed -nE 's/^[^:]*:[^0-9]*([0-9]+)[^0-9]+([0-9]+).*/\1x\2/p')
-  case "$SCREENS" in *" ${s:-none} "*) echo "$s manifest"; return;; esac
-  # Bytes 16-23 of a PNG are its width and height. The most frequent screen-sized picture wins.
-  unzip -Z1 "$2" 2>/dev/null | grep -iE '^[^-].*\.png$' | while IFS= read -r f; do
-    unzip -p "$2" "$f" </dev/null 2>/dev/null | od -An -tu1 -j16 -N8 2>/dev/null | awk 'NF==8 {print ($3*256+$4) "x" ($7*256+$8)}'
-  done | sort | uniq -c | sort -rn | while read -r n s; do
-    case "$SCREENS" in *" $s "*) echo "$s $n full-screen picture(s)"; break;; esac
+  # The size the game was drawn for. Nokia's Target-Display-Size (what the phone stretches it to) is not used.
+  for k in Nokia-MIDlet-Original-Display-Size MIDlet-Screen-Size; do
+    s=$(grep -iE "^$k *:" "$1" 2>/dev/null | head -1 | sed -nE 's/^[^:]*:[^0-9]*([1-9][0-9]{1,3})[^0-9]+([1-9][0-9]{1,3})([^0-9].*)?$/\1x\2/p')
+    [ -n "$s" ] && { echo "$s manifest"; return; }
   done
+  # Bytes 16-23 of a PNG are its width and height. The most frequent screen-sized picture wins; a tie tells nothing.
+  unzip -Z1 "$2" 2>/dev/null | grep -iE '^[^-].*\.png$' | while IFS= read -r f; do
+    f=$(printf '%s' "$f" | sed 's/[][*?\\]/\\&/g')  # unzip reads a name as a pattern
+    unzip -p "$2" "$f" </dev/null 2>/dev/null | od -An -tu1 -j16 -N8 2>/dev/null | awk 'NF==8 {print ($3*256+$4) "x" ($7*256+$8)}'
+  done | awk -v ok="$SCREENS" 'index(ok, " " $1 " ") {c[$1]++}
+    END {for (k in c) if (c[k]>m) {m=c[k]; b=k; t=0} else if (c[k]==m) t=1
+         if (m && !t) print b, m " full-screen picture(s)"}'
 }
 
 # sq TEXT — quote for the phone's shell (game names have spaces and apostrophes).
@@ -140,15 +144,23 @@ games() {
   command -v unzip >/dev/null || { echo "unzip not found"; exit 2; }
   T=$(mktemp -d) || exit 1
   trap 'rm -rf "$T"' EXIT
-  adb shell "ls -1 $J/converted" 2>/dev/null </dev/null | tr -d '\r' > "$T/list"
+  # "end" proves the phone answered: an empty list and a lost connection must not look the same.
+  adb shell "[ ! -e $J ] || [ ! -d $J/converted ] || ls -1 $J/converted && echo end" 2>/dev/null </dev/null | tr -d '\r' > "$T/all"
+  [ "$(tail -1 "$T/all")" = end ] || { bad "list of games — not readable"; return; }
+  sed '$d' "$T/all" > "$T/list"
   [ -s "$T/list" ] || { echo "  no games installed in J2ME Loader"; return; }
   SAVED="$ROOT/backup/$(date +%Y-%m-%d_%H%M%S)-games"
   while IFS= read -r g <&3; do
     rm -f "$T/res.jar" "$T/conf" "$T/old" "$T/new" "$T/back"
     adb pull "$J/converted/$g/res.jar" "$T/res.jar" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
     adb pull "$J/converted/$g/converted.dex.conf" "$T/conf" >/dev/null 2>&1 </dev/null
-    adb pull "$J/configs/$g/config.json" "$T/old" >/dev/null 2>&1 </dev/null
+    c=$(sq "$J/configs/$g")
     now="no settings yet"
+    case $(adb shell "[ -e $c/config.json ] && echo yes || echo no" 2>/dev/null </dev/null | tr -d '\r') in
+      no) ;;
+      yes) adb pull "$J/configs/$g/config.json" "$T/old" >/dev/null 2>&1 </dev/null; [ -s "$T/old" ] || { bad "$g — its settings are not readable, left as is"; continue; };;
+      *) bad "$g — the phone did not answer, left as is"; continue;;
+    esac
     [ -s "$T/old" ] && now="$(conf_num "$T/old" ScreenWidth)x$(conf_num "$T/old" ScreenHeight)"
     found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
     [ -n "$size" ] || { echo "  ?     $g — size unknown, left as is ($now)"; continue; }
@@ -157,7 +169,7 @@ games() {
     if [ -s "$T/old" ]; then src="$T/old"
     else
       min=$w; [ "$h" -lt "$min" ] && min=$h
-      if [ "$min" -lt 176 ]; then t=Qin128x160; elif [ "$min" -lt 240 ]; then t=Qin176x220; else t=QinQVGA; fi
+      if [ "$min" -lt 176 ]; then t=Qin128x160; elif [ "$min" -lt 240 ]; then t=Qin176x220; elif [ "$w" -gt "$h" ]; then t=Qin320x240; else t=QinQVGA; fi
       # The phone's copy of the profile first: it may carry the owner's own changes.
       adb pull "$J/templates/$t/config.json" "$T/tpl" >/dev/null 2>&1 </dev/null || cp "config/j2me-templates/$t/config.json" "$T/tpl"
       src="$T/tpl"
@@ -165,7 +177,6 @@ games() {
     sed -E "s/(\"ScreenWidth\": *)[0-9]+/\\1$w/; s/(\"ScreenHeight\": *)[0-9]+/\\1$h/" "$src" > "$T/new"
     [ "$(conf_num "$T/new" ScreenWidth)x$(conf_num "$T/new" ScreenHeight)" = "$size" ] || { bad "$g — settings file not understood"; continue; }
     if [ $APPLY = 0 ]; then echo "  would $g: $now -> $size ($why)"; continue; fi
-    c=$(sq "$J/configs/$g")
     if [ -s "$T/old" ]; then
       { mkdir -p "$SAVED/$g" && cp "$T/old" "$SAVED/$g/config.json"; } || { bad "$g — old settings not saved, left as is"; continue; }
       adb shell "cat > $c/config.json" < "$T/new"
@@ -174,7 +185,12 @@ games() {
       is_owner "$own" || { bad "$g — owner of $J unreadable ('$own')"; continue; }
       adb shell "mkdir -p $c && cat > $c/config.json" < "$T/new"
       # Root only hands the new folder to J2ME Loader. The name goes in on stdin, not through a second quoting.
-      printf 'chown -R %s %s; chmod 2770 %s; chmod 660 %s/config.json\n' "$own" "$c" "$c" "$c" | adb shell su >/dev/null 2>&1
+      printf 'chown -R %s %s && chmod 2770 %s && chmod 660 %s/config.json\n' "$own" "$c" "$c" "$c" | adb shell su >/dev/null 2>&1
+      if [ "$(adb shell "stat -c %u:%g $c/config.json" 2>/dev/null </dev/null | tr -d '\r')" != "$own" ]; then
+        # Only what was made a moment ago: this game had no settings.
+        adb shell "rm -f $c/config.json; rmdir $c" >/dev/null 2>&1 </dev/null
+        bad "$g — could not hand the settings to J2ME Loader (root refused?), nothing left behind"; continue
+      fi
     fi
     adb pull "$J/configs/$g/config.json" "$T/back" >/dev/null 2>&1 </dev/null
     if cmp -s "$T/new" "$T/back"; then ok "$g: $now -> $size ($why)"; else bad "$g — not written"; fi
