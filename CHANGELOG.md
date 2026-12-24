@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- App versions and hashes: AndrOBD 3.0.2, GPSTest 3.11.0, Binary Eye 1.77.4,
+  AirGuard 3.1.4, Syncthing-Fork 2.2.0.2 (its source is now
+  `researchxxl/syncthing-android`, as F-Droid lists it).
+
 ## [1.2.0] — 2026-12-24
 
 ### Added
