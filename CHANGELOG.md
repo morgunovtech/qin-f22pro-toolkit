@@ -5,10 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-24
+
+### Added
+- `docs/J2ME.md`: 22 more games of different genres run on the phone, with how far
+  each was played, frames and load; two builds that do not work.
+
 ### Changed
+- `qin.sh games` reads the size from Sony Ericsson's `SEMC-Screen-Size` too, and
+  gives a new game of unknown size 240×320 instead of leaving it without
+  settings. Of 22 new games only one used to be recognised.
 - App versions and hashes: AndrOBD 3.0.2, GPSTest 3.11.0, Binary Eye 1.77.4,
   AirGuard 3.1.4, Syncthing-Fork 2.2.0.2 (its source is now
   `researchxxl/syncthing-android`, as F-Droid lists it).
+
+### Fixed
+- `qin.sh games` did not keep games upright: they turned with the phone, away
+  from the keypad. Run `scripts/qin.sh games --apply` again to fix yours.
+- `docs/J2ME.md` said that Stalker missed key presses in the other drawing modes.
+  The test pressed keys for an instant, shorter than a frame; the claim is gone.
 
 ## [1.2.0] — 2026-12-24
 

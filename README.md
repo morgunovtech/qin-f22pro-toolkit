@@ -116,7 +116,8 @@ to: install the game, connect the phone and run it. It sets:
 
 - **size** — from the game's manifest or its full-screen pictures, or from
   `config/j2me-games.tsv` for games whose files do not tell. If neither helps,
-  the size is kept and the rest is still set;
+  a new game gets 240×320, the usual size of keypad games, and the command says
+  so: look at the picture. A game that already has settings keeps its size;
 - **full screen** — the picture fills the screen, even if that stretches it;
 - **upright** — on its side only when the game's manifest asks for landscape,
   otherwise the keypad would be turned against the picture;

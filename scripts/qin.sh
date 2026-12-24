@@ -122,7 +122,7 @@ SCREENS=" 128x160 132x176 176x208 176x220 208x208 208x320 240x320 320x240 240x40
 # game_size CONF JAR — print "WxH reason"; nothing when the files do not tell.
 game_size() {
   # The size the game was drawn for. Nokia's Target-Display-Size (what the phone stretches it to) is not used.
-  for k in Nokia-MIDlet-Original-Display-Size MIDlet-Screen-Size; do
+  for k in Nokia-MIDlet-Original-Display-Size MIDlet-Screen-Size SEMC-Screen-Size; do
     s=$(grep -iE "^$k *:" "$1" 2>/dev/null | head -1 | sed -nE 's/^[^:]*:[^0-9]*([1-9][0-9]{1,3})[^0-9]+([1-9][0-9]{1,3})([^0-9].*)?$/\1x\2/p')
     [ -n "$s" ] && { echo "$s manifest"; return; }
   done
@@ -144,7 +144,7 @@ known() { awk -F '\t' -v g="$1" -v c="$2" '!/^#/ && $1 == g {print $c; exit}' co
 # tune CONF W H EXTRA — KEY=VALUE lines: the settings that measured best on this phone (docs/J2ME.md).
 tune() {
   # On its side only when the game says so: otherwise the keypad is turned against the picture.
-  o=0; [ "$2" -gt "$3" ] && grep -qiE '^Nokia-MIDlet-App-Orientation *: *landscape' "$1" 2>/dev/null && o=3
+  o=2; [ "$2" -gt "$3" ] && grep -qiE '^Nokia-MIDlet-App-Orientation *: *landscape' "$1" 2>/dev/null && o=3
   # The game's own values come last and win; each setting is printed once.
   { printf '%s\n' "ScreenWidth=$2" "ScreenHeight=$3" "Orientation=$o" ScreenScaleType=2 ScreenKeepAspectRatio=false GraphicsMode=1 FpsLimit=30
     printf '%s\n' "$4" | tr ',' '\n' | grep .
@@ -192,8 +192,8 @@ games() {
     found=$(known "$name" 2); [ -n "$found" ] && found="$found checked on the phone"
     [ -n "$found" ] || found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
     if [ -z "$size" ]; then
-      [ -s "$T/old" ] || { echo "  ?     $g — size unknown, no settings made: start it once and set the size by hand"; continue; }
-      size=$now; why="size unknown, kept"
+      # Most keypad games were drawn for 240x320; many keep their pictures packed, so the file tells nothing.
+      if [ -s "$T/old" ]; then size=$now; why="size unknown, kept"; else size=240x320; why="size unknown, the usual one — look at the picture"; fi
     fi
     w=${size%x*}; h=${size#*x}
     if [ -s "$T/old" ]; then src="$T/old"
