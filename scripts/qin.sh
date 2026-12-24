@@ -147,7 +147,7 @@ tune() {
   o=0; [ "$2" -gt "$3" ] && grep -qiE '^Nokia-MIDlet-App-Orientation *: *landscape' "$1" 2>/dev/null && o=3
   # The game's own values come last and win; each setting is printed once.
   { printf '%s\n' "ScreenWidth=$2" "ScreenHeight=$3" "Orientation=$o" ScreenScaleType=2 ScreenKeepAspectRatio=false GraphicsMode=1 FpsLimit=30
-    printf '%s\n' "$4" | tr ',' '\n' | grep -E '^[A-Za-z0-9]+=(true|false|[0-9]+)$'
+    printf '%s\n' "$4" | tr ',' '\n' | grep .
   } | awk -F= '{v[$1]=$2} END {for (k in v) print k "=" v[k]}'
 }
 
@@ -204,13 +204,16 @@ games() {
       adb pull "$J/templates/$t/config.json" "$T/tpl" >/dev/null 2>&1 </dev/null || cp "config/j2me-templates/$t/config.json" "$T/tpl"
       src="$T/tpl"
     fi
-    tune "$T/conf" "$w" "$h" "$(known "$name" 3)" > "$T/want"
+    own_set=$(known "$name" 3 | tr -d ' \r')
+    wrong=$(printf '%s\n' "$own_set" | tr ',' '\n' | grep . | grep -vE '^[A-Za-z0-9]+=(true|false|[0-9]+)$' | tr '\n' ' ')
+    [ -z "$wrong" ] || { bad "$g — not understood in config/j2me-games.tsv: ${wrong% }; left as is"; continue; }
+    tune "$T/conf" "$w" "$h" "$own_set" > "$T/want"
     cp "$src" "$T/new"; changed=""; lost=""
     while IFS='=' read -r k v; do
       was=$(conf_val "$T/new" "$k")
       [ -n "$was" ] || { lost="$lost $k"; continue; }
       [ "$was" = "$v" ] && continue
-      changed="$changed $k $was→$v,"
+      changed="$changed $k ${was}→${v},"
       sed -E "s/(\"$k\": *)([0-9]+|true|false)/\\1$v/" "$T/new" > "$T/step" && mv "$T/step" "$T/new"
     done < "$T/want"
     [ -z "$lost" ] || { bad "$g — settings file not understood (no$lost)"; continue; }
