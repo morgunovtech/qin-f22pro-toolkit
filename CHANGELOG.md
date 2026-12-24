@@ -8,9 +8,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 ## [1.2.0] — 2026-12-24
 
 ### Added
-- `qin.sh games [--apply]`: sets the screen size of each game installed in J2ME
-  Loader from the game's own manifest or full-screen pictures. The previous
-  settings are saved in `backup/`; a game whose size cannot be told is left as is.
+- `qin.sh games [--apply]`: sets up J2ME Loader for each installed game — the size
+  from the game's own files or `config/j2me-games.tsv`, full screen, upright
+  unless the game asks for landscape, OpenGL, at most 30 frames per second. The
+  previous settings are saved in `backup/`.
+- `qin.sh bench [seconds]`: frames per second and processor load of the J2ME game
+  on the screen.
+- `docs/J2ME.md`: the measurements behind these settings.
+
+### Changed
+- J2ME Loader profiles limit games to 30 frames per second: half the processor
+  load of no limit in a 3D game.
 
 ## [1.1.1] — 2026-12-19
 

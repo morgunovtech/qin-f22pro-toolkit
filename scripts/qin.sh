@@ -4,7 +4,8 @@
 #   qin.sh backup             copy settings and game saves from the phone into ../backup/<date>/
 #   qin.sh restore [--apply]  put back what is missing (dry-run unless --apply)
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db
-#   qin.sh games [--apply]    set each J2ME game's screen size from the game's own files (dry-run unless --apply)
+#   qin.sh games [--apply]    set up J2ME Loader for each game: size, full screen, speed (dry-run unless --apply)
+#   qin.sh bench [seconds]    frames per second and processor load of the J2ME game on screen now
 # Never flashes, resets, uninstalls or changes security settings. No secrets are copied.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -128,7 +129,7 @@ game_size() {
   # Bytes 16-23 of a PNG are its width and height. The most frequent screen-sized picture wins; a tie tells nothing.
   unzip -Z1 "$2" 2>/dev/null | grep -iE '^[^-].*\.png$' | while IFS= read -r f; do
     f=$(printf '%s' "$f" | sed 's/[][*?\\]/\\&/g')  # unzip reads a name as a pattern
-    unzip -p "$2" "$f" </dev/null 2>/dev/null | od -An -tu1 -j16 -N8 2>/dev/null | awk 'NF==8 {print ($3*256+$4) "x" ($7*256+$8)}'
+    unzip -p "$2" "$f" </dev/null 2>/dev/null | od -An -tu1 -j16 -N8 2>/dev/null | awk 'NF==8 {print ((($1*256+$2)*256+$3)*256+$4) "x" ((($5*256+$6)*256+$7)*256+$8)}'
   done | awk -v ok="$SCREENS" 'index(ok, " " $1 " ") {c[$1]++}
     END {for (k in c) if (c[k]>m) {m=c[k]; b=k; t=0} else if (c[k]==m) t=1
          if (m && !t) print b, m " full-screen picture(s)"}'
@@ -137,13 +138,31 @@ game_size() {
 # sq TEXT — quote for the phone's shell (game names have spaces and apostrophes).
 sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
-conf_num() { sed -nE "s/.*\"$2\": *([0-9]+).*/\1/p" "$1" | head -1; }
+# known NAME COLUMN — a line of config/j2me-games.tsv: 2 = size, 3 = settings of its own (KEY=VALUE, comma-separated).
+known() { awk -F '\t' -v g="$1" -v c="$2" '!/^#/ && $1 == g {print $c; exit}' config/j2me-games.tsv; }
 
-# crops FILE W H — true when "as is" scaling (type 0) at the file's percentage does not fit the 640x960 screen.
-crops() {
-  [ "$(conf_num "$1" ScreenScaleType)" = 0 ] || return 1
-  z=$(conf_num "$1" ScreenScaleRatio); z=${z:-100}
-  [ $(($2 * z / 100)) -gt 640 ] || [ $(($3 * z / 100)) -gt 960 ]
+# tune CONF W H EXTRA — KEY=VALUE lines: the settings that measured best on this phone (docs/J2ME.md).
+tune() {
+  # On its side only when the game says so: otherwise the keypad is turned against the picture.
+  o=0; [ "$2" -gt "$3" ] && grep -qiE '^Nokia-MIDlet-App-Orientation *: *landscape' "$1" 2>/dev/null && o=3
+  # The game's own values come last and win; each setting is printed once.
+  { printf '%s\n' "ScreenWidth=$2" "ScreenHeight=$3" "Orientation=$o" ScreenScaleType=2 ScreenKeepAspectRatio=false GraphicsMode=1 FpsLimit=30
+    printf '%s\n' "$4" | tr ',' '\n' | grep -E '^[A-Za-z0-9]+=(true|false|[0-9]+)$'
+  } | awk -F= '{v[$1]=$2} END {for (k in v) print k "=" v[k]}'
+}
+
+conf_val() { sed -nE "s/.*\"$2\": *([0-9]+|true|false).*/\1/p" "$1" | head -1; }
+
+bench() {
+  n=${1:-10}; case $n in *[!0-9]*|0|"") echo "seconds must be a number"; exit 2;; esac
+  adb shell 'dumpsys window | grep mCurrentFocus' </dev/null | grep -q "j2meloader.*MicroActivity" || { bad "no J2ME game on the screen — start one and play while this runs"; return; }
+  echo "== bench: $n s, keep playing"
+  # /proc/PID/stat counts processor time in 1/100 s; after the name in brackets, fields 12 and 13 are user and system time.
+  adb shell "cpu() { t=0; for p in \$(ps -A -o PID,NAME | grep j2meloader | awk '{print \$1}'); do set -- \$(sed 's/.*) //' /proc/\$p/stat 2>/dev/null); t=\$((t + \${12:-0} + \${13:-0})); done; echo \$t; }
+    dumpsys SurfaceFlinger --timestats -clear -enable >/dev/null; a=\$(cpu); sleep $n; b=\$(cpu)
+    echo cpu \$(((b - a) / $n)); dumpsys SurfaceFlinger --timestats -dump; dumpsys SurfaceFlinger --timestats -disable >/dev/null" </dev/null 2>/dev/null | tr -d '\r' |
+    awk '$1 == "cpu" {c=$2} /^layerName/ {g=/MicroActivity/} g && /^averageFPS/ && $3 > f {f=$3}
+      END {if (c == "") exit 1; if (f == "") print "  the picture did not change"; else printf "  %.0f frames per second\n", f; print "  processor: " c "% of one core of eight"}' || bad "the phone did not answer"
 }
 
 games() {
@@ -168,14 +187,15 @@ games() {
       yes) adb pull "$J/configs/$g/config.json" "$T/old" >/dev/null 2>&1 </dev/null; [ -s "$T/old" ] || { bad "$g — its settings are not readable, left as is"; continue; };;
       *) bad "$g — the phone did not answer, left as is"; continue;;
     esac
-    [ -s "$T/old" ] && now="$(conf_num "$T/old" ScreenWidth)x$(conf_num "$T/old" ScreenHeight)"
-    found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
-    [ -n "$size" ] || { echo "  ?     $g — size unknown, left as is ($now)"; continue; }
-    w=${size%x*}; h=${size#*x}
-    if [ "$size" = "$now" ]; then
-      crops "$T/old" "$w" "$h" || { ok "$g $size"; continue; }
-      why="the picture was cut off, now fitted"
+    [ -s "$T/old" ] && now="$(conf_val "$T/old" ScreenWidth)x$(conf_val "$T/old" ScreenHeight)"
+    name=$(sed -nE 's/^MIDlet-Name *: *//p' "$T/conf" 2>/dev/null | head -1 | tr -d '\r' | sed 's/ *$//'); [ -n "$name" ] || name=$g
+    found=$(known "$name" 2); [ -n "$found" ] && found="$found checked on the phone"
+    [ -n "$found" ] || found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
+    if [ -z "$size" ]; then
+      [ -s "$T/old" ] || { echo "  ?     $g — size unknown, no settings made: start it once and set the size by hand"; continue; }
+      size=$now; why="size unknown, kept"
     fi
+    w=${size%x*}; h=${size#*x}
     if [ -s "$T/old" ]; then src="$T/old"
     else
       min=$w; [ "$h" -lt "$min" ] && min=$h
@@ -184,12 +204,19 @@ games() {
       adb pull "$J/templates/$t/config.json" "$T/tpl" >/dev/null 2>&1 </dev/null || cp "config/j2me-templates/$t/config.json" "$T/tpl"
       src="$T/tpl"
     fi
-    sed -E "s/(\"ScreenWidth\": *)[0-9]+/\\1$w/; s/(\"ScreenHeight\": *)[0-9]+/\\1$h/" "$src" > "$T/new"
-    if crops "$T/new" "$w" "$h"; then
-      sed -E 's/("ScreenScaleType": *)0/\11/' "$T/new" > "$T/fit" && mv "$T/fit" "$T/new"
-    fi
-    [ "$(conf_num "$T/new" ScreenWidth)x$(conf_num "$T/new" ScreenHeight)" = "$size" ] || { bad "$g — settings file not understood"; continue; }
-    if [ $APPLY = 0 ]; then echo "  would $g: $now -> $size ($why)"; continue; fi
+    tune "$T/conf" "$w" "$h" "$(known "$name" 3)" > "$T/want"
+    cp "$src" "$T/new"; changed=""; lost=""
+    while IFS='=' read -r k v; do
+      was=$(conf_val "$T/new" "$k")
+      [ -n "$was" ] || { lost="$lost $k"; continue; }
+      [ "$was" = "$v" ] && continue
+      changed="$changed $k $was→$v,"
+      sed -E "s/(\"$k\": *)([0-9]+|true|false)/\\1$v/" "$T/new" > "$T/step" && mv "$T/step" "$T/new"
+    done < "$T/want"
+    [ -z "$lost" ] || { bad "$g — settings file not understood (no$lost)"; continue; }
+    changed=${changed# }; changed=${changed%,}
+    [ -s "$T/old" ] && [ -z "$changed" ] && { ok "$g $size ($why)"; continue; }
+    if [ $APPLY = 0 ]; then echo "  would $g: $size ($why): ${changed:-new settings}"; continue; fi
     if [ -s "$T/old" ]; then
       { mkdir -p "$SAVED/$g" && cp "$T/old" "$SAVED/$g/config.json"; } || { bad "$g — old settings not saved, left as is"; continue; }
       adb shell "cat > $c/config.json" < "$T/new"
@@ -207,17 +234,18 @@ games() {
       fi
     fi
     adb pull "$J/configs/$g/config.json" "$T/back" >/dev/null 2>&1 </dev/null
-    if cmp -s "$T/new" "$T/back"; then ok "$g: $now -> $size ($why)"; else bad "$g — not written"; fi
+    if cmp -s "$T/new" "$T/back"; then ok "$g: $size ($why): ${changed:-new settings}"; else bad "$g — not written"; fi
   done 3< "$T/list"
   [ -d "$SAVED" ] && echo "  previous settings: ${SAVED#"$ROOT"/}"
   echo "== result: $FAIL failed"
 }
 
 case "${1:-}" in
+  bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   games) preflight; games; [ "$FAIL" = 0 ];;
   check) preflight; check; [ "$FAIL" = 0 ];;
   backup) preflight; backup; [ "$FAIL" = 0 ];;
   restore) preflight; restore; [ "$FAIL" = 0 ];;
   restore-launcher) preflight; restore_launcher; [ "$FAIL" = 0 ];;
-  *) sed -n '2,8p' "$ROOT/scripts/${0##*/}"; exit 1;;
+  *) sed -n '2,9p' "$ROOT/scripts/${0##*/}"; exit 1;;
 esac
