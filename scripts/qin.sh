@@ -4,6 +4,8 @@
 #   qin.sh backup             copy settings and game saves from the phone into ../backup/<date>/
 #   qin.sh restore [--apply]  put back what is missing (dry-run unless --apply)
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db
+#   qin.sh games [--apply]    set up J2ME Loader for each game: size, full screen, speed (dry-run unless --apply)
+#   qin.sh bench [seconds]    frames per second and processor load of the J2ME game on screen now
 # Never flashes, resets, uninstalls or changes security settings. No secrets are copied.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -114,10 +116,139 @@ restore_launcher() {
   run "adb push $f /data/local/tmp/l.db >/dev/null && adb shell su -c \"'am force-stop com.android.launcher3; D=/data/data/com.android.launcher3/databases; O=\\\$(stat -c %u:%g \\\$D); cp /data/local/tmp/l.db \\\$D/launcher_4_by_4.db; rm -f \\\$D/launcher_4_by_4.db-journal; chown \\\$O \\\$D/launcher_4_by_4.db; chmod 660 \\\$D/launcher_4_by_4.db; restorecon \\\$D/launcher_4_by_4.db; rm /data/local/tmp/l.db'\" && adb shell input keyevent KEYCODE_HOME"
 }
 
+# Screens J2ME games were made for. 128x128 is left out: it is also the usual 3D texture size.
+SCREENS=" 128x160 132x176 176x208 176x220 208x208 208x320 240x320 320x240 240x400 400x240 240x432 352x416 416x352 360x640 640x360 480x640 640x480 480x800 800x480 "
+
+# game_size CONF JAR — print "WxH reason"; nothing when the files do not tell.
+game_size() {
+  # The size the game was drawn for. Nokia's Target-Display-Size (what the phone stretches it to) is not used.
+  for k in Nokia-MIDlet-Original-Display-Size MIDlet-Screen-Size; do
+    s=$(grep -iE "^$k *:" "$1" 2>/dev/null | head -1 | sed -nE 's/^[^:]*:[^0-9]*([1-9][0-9]{1,3})[^0-9]+([1-9][0-9]{1,3})([^0-9].*)?$/\1x\2/p')
+    [ -n "$s" ] && { echo "$s manifest"; return; }
+  done
+  # Bytes 16-23 of a PNG are its width and height. The most frequent screen-sized picture wins; a tie tells nothing.
+  unzip -Z1 "$2" 2>/dev/null | grep -iE '^[^-].*\.png$' | while IFS= read -r f; do
+    f=$(printf '%s' "$f" | sed 's/[][*?\\]/\\&/g')  # unzip reads a name as a pattern
+    unzip -p "$2" "$f" </dev/null 2>/dev/null | od -An -tu1 -j16 -N8 2>/dev/null | awk 'NF==8 {print ((($1*256+$2)*256+$3)*256+$4) "x" ((($5*256+$6)*256+$7)*256+$8)}'
+  done | awk -v ok="$SCREENS" 'index(ok, " " $1 " ") {c[$1]++}
+    END {for (k in c) if (c[k]>m) {m=c[k]; b=k; t=0} else if (c[k]==m) t=1
+         if (m && !t) print b, m " full-screen picture(s)"}'
+}
+
+# sq TEXT — quote for the phone's shell (game names have spaces and apostrophes).
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
+# known NAME COLUMN — a line of config/j2me-games.tsv: 2 = size, 3 = settings of its own (KEY=VALUE, comma-separated).
+known() { awk -F '\t' -v g="$1" -v c="$2" '!/^#/ && $1 == g {print $c; exit}' config/j2me-games.tsv; }
+
+# tune CONF W H EXTRA — KEY=VALUE lines: the settings that measured best on this phone (docs/J2ME.md).
+tune() {
+  # On its side only when the game says so: otherwise the keypad is turned against the picture.
+  o=0; [ "$2" -gt "$3" ] && grep -qiE '^Nokia-MIDlet-App-Orientation *: *landscape' "$1" 2>/dev/null && o=3
+  # The game's own values come last and win; each setting is printed once.
+  { printf '%s\n' "ScreenWidth=$2" "ScreenHeight=$3" "Orientation=$o" ScreenScaleType=2 ScreenKeepAspectRatio=false GraphicsMode=1 FpsLimit=30
+    printf '%s\n' "$4" | tr ',' '\n' | grep .
+  } | awk -F= '{v[$1]=$2} END {for (k in v) print k "=" v[k]}'
+}
+
+conf_val() { sed -nE "s/.*\"$2\": *([0-9]+|true|false).*/\1/p" "$1" | head -1; }
+
+bench() {
+  n=${1:-10}; case $n in *[!0-9]*|0|"") echo "seconds must be a number"; exit 2;; esac
+  adb shell 'dumpsys window | grep mCurrentFocus' </dev/null | grep -q "j2meloader.*MicroActivity" || { bad "no J2ME game on the screen — start one and play while this runs"; return; }
+  echo "== bench: $n s, keep playing"
+  # /proc/PID/stat counts processor time in 1/100 s; after the name in brackets, fields 12 and 13 are user and system time.
+  adb shell "cpu() { t=0; for p in \$(ps -A -o PID,NAME | grep j2meloader | awk '{print \$1}'); do set -- \$(sed 's/.*) //' /proc/\$p/stat 2>/dev/null); t=\$((t + \${12:-0} + \${13:-0})); done; echo \$t; }
+    dumpsys SurfaceFlinger --timestats -clear -enable >/dev/null; a=\$(cpu); sleep $n; b=\$(cpu)
+    echo cpu \$(((b - a) / $n)); dumpsys SurfaceFlinger --timestats -dump; dumpsys SurfaceFlinger --timestats -disable >/dev/null" </dev/null 2>/dev/null | tr -d '\r' |
+    awk '$1 == "cpu" {c=$2} /^layerName/ {g=/MicroActivity/} g && /^averageFPS/ && $3 > f {f=$3}
+      END {if (c == "") exit 1; if (f == "") print "  the picture did not change"; else printf "  %.0f frames per second\n", f; print "  processor: " c "% of one core of eight"}' || bad "the phone did not answer"
+}
+
+games() {
+  if [ $APPLY = 1 ]; then echo "== games (APPLY)"; else echo "== games (dry-run; add --apply)"; fi
+  command -v unzip >/dev/null || { echo "unzip not found"; exit 2; }
+  T=$(mktemp -d) || exit 1
+  trap 'rm -rf "$T"' EXIT
+  # "end" proves the phone answered: an empty list and a lost connection must not look the same.
+  adb shell "[ ! -e $J ] || [ ! -d $J/converted ] || ls -1 $J/converted && echo end" 2>/dev/null </dev/null | tr -d '\r' > "$T/all"
+  [ "$(tail -1 "$T/all")" = end ] || { bad "list of games — not readable"; return; }
+  sed '$d' "$T/all" > "$T/list"
+  [ -s "$T/list" ] || { echo "  no games installed in J2ME Loader"; return; }
+  SAVED="$ROOT/backup/$(date +%Y-%m-%d_%H%M%S)-games"
+  while IFS= read -r g <&3; do
+    rm -f "$T/res.jar" "$T/conf" "$T/old" "$T/new" "$T/back"
+    adb pull "$J/converted/$g/res.jar" "$T/res.jar" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
+    adb pull "$J/converted/$g/converted.dex.conf" "$T/conf" >/dev/null 2>&1 </dev/null
+    c=$(sq "$J/configs/$g")
+    now="no settings yet"
+    case $(adb shell "[ -e $c/config.json ] && echo yes || echo no" 2>/dev/null </dev/null | tr -d '\r') in
+      no) ;;
+      yes) adb pull "$J/configs/$g/config.json" "$T/old" >/dev/null 2>&1 </dev/null; [ -s "$T/old" ] || { bad "$g — its settings are not readable, left as is"; continue; };;
+      *) bad "$g — the phone did not answer, left as is"; continue;;
+    esac
+    [ -s "$T/old" ] && now="$(conf_val "$T/old" ScreenWidth)x$(conf_val "$T/old" ScreenHeight)"
+    name=$(sed -nE 's/^MIDlet-Name *: *//p' "$T/conf" 2>/dev/null | head -1 | tr -d '\r' | sed 's/ *$//'); [ -n "$name" ] || name=$g
+    found=$(known "$name" 2); [ -n "$found" ] && found="$found checked on the phone"
+    [ -n "$found" ] || found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
+    if [ -z "$size" ]; then
+      [ -s "$T/old" ] || { echo "  ?     $g — size unknown, no settings made: start it once and set the size by hand"; continue; }
+      size=$now; why="size unknown, kept"
+    fi
+    w=${size%x*}; h=${size#*x}
+    if [ -s "$T/old" ]; then src="$T/old"
+    else
+      min=$w; [ "$h" -lt "$min" ] && min=$h
+      if [ "$min" -lt 176 ]; then t=Qin128x160; elif [ "$min" -lt 240 ]; then t=Qin176x220; elif [ "$w" -gt "$h" ]; then t=Qin320x240; else t=QinQVGA; fi
+      # The phone's copy of the profile first: it may carry the owner's own changes.
+      adb pull "$J/templates/$t/config.json" "$T/tpl" >/dev/null 2>&1 </dev/null || cp "config/j2me-templates/$t/config.json" "$T/tpl"
+      src="$T/tpl"
+    fi
+    own_set=$(known "$name" 3 | tr -d ' \r')
+    wrong=$(printf '%s\n' "$own_set" | tr ',' '\n' | grep . | grep -vE '^[A-Za-z0-9]+=(true|false|[0-9]+)$' | tr '\n' ' ')
+    [ -z "$wrong" ] || { bad "$g — not understood in config/j2me-games.tsv: ${wrong% }; left as is"; continue; }
+    tune "$T/conf" "$w" "$h" "$own_set" > "$T/want"
+    cp "$src" "$T/new"; changed=""; lost=""
+    while IFS='=' read -r k v; do
+      was=$(conf_val "$T/new" "$k")
+      [ -n "$was" ] || { lost="$lost $k"; continue; }
+      [ "$was" = "$v" ] && continue
+      changed="$changed $k ${was}→${v},"
+      sed -E "s/(\"$k\": *)([0-9]+|true|false)/\\1$v/" "$T/new" > "$T/step" && mv "$T/step" "$T/new"
+    done < "$T/want"
+    [ -z "$lost" ] || { bad "$g — settings file not understood (no$lost)"; continue; }
+    changed=${changed# }; changed=${changed%,}
+    [ -s "$T/old" ] && [ -z "$changed" ] && { ok "$g $size ($why)"; continue; }
+    if [ $APPLY = 0 ]; then echo "  would $g: $size ($why): ${changed:-new settings}"; continue; fi
+    if [ -s "$T/old" ]; then
+      { mkdir -p "$SAVED/$g" && cp "$T/old" "$SAVED/$g/config.json"; } || { bad "$g — old settings not saved, left as is"; continue; }
+      adb shell "cat > $c/config.json" < "$T/new"
+    else
+      own=$(adb shell stat -c %u:%g "$J/converted" 2>/dev/null </dev/null | tr -d '\r')
+      is_owner "$own" || { bad "$g — owner of $J unreadable ('$own')"; continue; }
+      adb shell "mkdir -p $c && cat > $c/config.json" < "$T/new"
+      # Root only hands the new folder to J2ME Loader. The name goes in on stdin, not through a second quoting.
+      printf 'chown -R %s %s && chmod 2770 %s && chmod 660 %s/config.json\n' "$own" "$c" "$c" "$c" | adb shell su >/dev/null 2>&1
+      if [ "$(adb shell "stat -c %u:%g $c/config.json" 2>/dev/null </dev/null | tr -d '\r')" != "$own" ]; then
+        # Only what was made a moment ago: this game had no settings.
+        left=$(adb shell "rm -f $c/config.json; rmdir $c; [ -e $c ] || echo gone" 2>/dev/null </dev/null | tr -d '\r')
+        [ "$left" = gone ] && left="nothing left behind" || left="delete configs/$g in the app's folder by hand"
+        bad "$g — could not hand the settings to J2ME Loader (root refused?), $left"; continue
+      fi
+    fi
+    adb pull "$J/configs/$g/config.json" "$T/back" >/dev/null 2>&1 </dev/null
+    if cmp -s "$T/new" "$T/back"; then ok "$g: $size ($why): ${changed:-new settings}"; else bad "$g — not written"; fi
+  done 3< "$T/list"
+  [ -d "$SAVED" ] && echo "  previous settings: ${SAVED#"$ROOT"/}"
+  echo "== result: $FAIL failed"
+}
+
 case "${1:-}" in
+  bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
+  games) preflight; games; [ "$FAIL" = 0 ];;
   check) preflight; check; [ "$FAIL" = 0 ];;
   backup) preflight; backup; [ "$FAIL" = 0 ];;
   restore) preflight; restore; [ "$FAIL" = 0 ];;
   restore-launcher) preflight; restore_launcher; [ "$FAIL" = 0 ];;
-  *) sed -n '2,7p' "$ROOT/scripts/${0##*/}"; exit 1;;
+  *) sed -n '2,9p' "$ROOT/scripts/${0##*/}"; exit 1;;
 esac

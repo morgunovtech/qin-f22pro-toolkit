@@ -82,8 +82,7 @@ adb install downloaded.apk
 
 Same key layout in all four profiles: **OK** = fire, **left soft-key** = game
 MENU, **right soft-key** = BACK, **CALL** = emulator menu, digits/`*`/`#` as-is.
-For full screen: long-press the game → Settings → Scaling → "Fill (ignore
-aspect)".
+Full screen and speed for each game: `qin.sh games` (below).
 
 | Profile | For games | Screen |
 |---|---|---|
@@ -103,12 +102,31 @@ scripts/qin.sh check              # read-only: are all apps, settings, profiles,
 scripts/qin.sh backup             # copy settings + J2ME saves into backup/<date>/ (git-ignored)
 scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --apply)
 scripts/qin.sh restore-launcher [--apply]  # home-screen layout from config/launcher_4_by_4.db (docs/ROLLBACK.md)
+scripts/qin.sh games [--apply]    # set up each J2ME game: size, full screen, speed (dry-run unless --apply)
+scripts/qin.sh bench [seconds]    # frames per second and processor load of the game on screen now
 ```
 
 `restore` puts back a missing app only from an APK you downloaded into `apk/`
 (git-ignored) under the file name `apk_for` in `qin.sh` expects; otherwise it
 names the app for you to install. It also puts back the J2ME profiles, `qt` and
 Private DNS (`dns.adguard-dns.com`).
+
+`games` sets up J2ME Loader for every installed game, so that you do not have
+to: install the game, connect the phone and run it. It sets:
+
+- **size** — from the game's manifest or its full-screen pictures, or from
+  `config/j2me-games.tsv` for games whose files do not tell. If neither helps,
+  the size is kept and the rest is still set;
+- **full screen** — the picture fills the screen, even if that stretches it;
+- **upright** — on its side only when the game's manifest asks for landscape,
+  otherwise the keypad would be turned against the picture;
+- **speed** — OpenGL drawing and at most 30 frames per second. Why:
+  [docs/J2ME.md](docs/J2ME.md).
+
+It overwrites these settings if you changed them by hand, so look at the dry run
+first; the old file is saved in `backup/`. To keep your own values for a game,
+add a line to `config/j2me-games.tsv`. `bench` shows how a game really runs:
+start it, run the command and keep playing.
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
 menu above. No root, no listening services, every network call has a timeout.

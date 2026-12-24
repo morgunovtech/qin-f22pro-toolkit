@@ -58,7 +58,7 @@
   "M3GForceDisableLighting": false,
   "ParallelRedrawScreen": false,
   "ShowFps": false,
-  "FpsLimit": 0,
+  "FpsLimit": 30,
   "ForceFullscreen": false,
   "FontSizeSmall": 18,
   "FontSizeMedium": 22,
