@@ -78,7 +78,7 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
   The files themselves: remove `qin*` from `shaders/` in
   `/sdcard/Android/data/ru.playsoftware.j2meloader/files/`.
 - `qin.sh saves install` — stop the script and remove it:
-  `adb shell "su -c 'rm -r /data/adb/service.d/j2me-saves.sh /data/adb/j2me-saves; pkill -f j2me-saves.sh'"`.
+  `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`.
   The copies stay in `Documents/j2me-saves`; delete them yourself if you do not
   need them.
 

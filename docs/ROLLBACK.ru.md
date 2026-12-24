@@ -78,7 +78,7 @@ scripts/qin.sh restore-launcher --apply
   `backup/<дата>-games/`. Сами файлы: удалите `qin*` из `shaders/` в
   `/sdcard/Android/data/ru.playsoftware.j2meloader/files/`.
 - `qin.sh saves install` — остановить скрипт и удалить его:
-  `adb shell "su -c 'rm -r /data/adb/service.d/j2me-saves.sh /data/adb/j2me-saves; pkill -f j2me-saves.sh'"`.
+  `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`.
   Копии останутся в `Documents/j2me-saves`; удалите их сами, если не нужны.
 
 ## Настройки, которые меняли на сессию

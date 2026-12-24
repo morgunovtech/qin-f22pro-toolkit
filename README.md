@@ -137,15 +137,17 @@ start it, run the command and keep playing.
 
 `games --neo` keeps all that and adds what old phones could not do: a filter that
 rounds the stair-steps of drawn games (3D games get plain smoothing). It does not
-make games faster. `--classic` takes these filters off and turns smoothing off; the settings
+make games faster. `--classic` takes these filters off and turns smoothing off (unless
+the game has its own `ScreenFilter` in `config/j2me-games.tsv`); the settings
 each run replaced are in `backup/<date>-games/`. What it costs:
 [docs/J2ME.md](docs/J2ME.md#neoclassic-mode).
 
 `saves install` puts one script on the phone that Magisk starts at boot. When
 saved games changed, it writes a copy to `Documents/j2me-saves` a minute or so
-after you leave the game (ten at most) and keeps the last 20. The copies stay on the phone unless
+after you leave the game (ten at most, not counting the time the phone sleeps) and keeps the last 20. The copies stay on the phone unless
 you sync that folder, for example with Syncthing. `saves restore` first copies
-what is there now, so it can be undone. To remove the script:
+what is there now, so it can be undone; it never removes the saves of a game that
+is not in the copy. To remove the script:
 [docs/ROLLBACK.md](docs/ROLLBACK.md).
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key

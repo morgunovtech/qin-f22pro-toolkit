@@ -34,7 +34,8 @@ Not measured: battery life.
 
 `scripts/qin.sh games --neo --apply` adds a smoother picture on top of the
 settings above; `--classic --apply` takes these filters
-off and turns smoothing off. A shader you picked yourself stays with `--classic`;
+off, `qin-lcd` included, and turns smoothing off unless the game has its own
+`ScreenFilter` in `config/j2me-games.tsv`. Any other shader stays with `--classic`;
 `--neo` replaces it, and the old settings are in `backup/`. Speed, size, sound and
 keys are the same in both.
 

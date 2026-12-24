@@ -313,12 +313,15 @@ saves() {
   case "${1:-}" in
     install)
       echo "== automatic copies of J2ME saves"
-      # Written aside and moved in place, so a lost connection leaves no half of a script to run at boot.
+      # Written aside, compared and only then moved in place: nothing else may run as root at boot.
       adb push scripts/j2me-saves.sh /data/local/tmp/j2me-saves.sh >/dev/null 2>&1 </dev/null
       want=$(shasum -a 256 scripts/j2me-saves.sh | cut -d' ' -f1)
       got=$(root <<EOF
-[ -d /data/adb/service.d ] && cp /data/local/tmp/j2me-saves.sh /data/adb/j2me-saves.new && chmod 700 /data/adb/j2me-saves.new && mv /data/adb/j2me-saves.new $R
+rm -f /data/adb/j2me-saves.new
+[ -d /data/adb/service.d ] && cp /data/local/tmp/j2me-saves.sh /data/adb/j2me-saves.new && chmod 700 /data/adb/j2me-saves.new
 rm -f /data/local/tmp/j2me-saves.sh
+[ "\$(sha256sum < /data/adb/j2me-saves.new | cut -d' ' -f1)" = $want ] || { rm -f /data/adb/j2me-saves.new; echo "the file did not arrive whole"; exit 1; }
+mv /data/adb/j2me-saves.new $R || exit 1
 pkill -f $R; setsid sh $R </dev/null >/dev/null 2>&1 &
 sleep 1; sha256sum $R | cut -d' ' -f1; pgrep -f $R >/dev/null && echo running
 EOF
@@ -327,8 +330,9 @@ EOF
     now) got=$(echo "sh $R now" | root); case $got in saves-*) ok "$got";; *) bad "no copy made: $got (first: qin.sh saves install)";; esac;;
     restore)
       [ -n "${2:-}" ] || { bad "name the copy: qin.sh saves shows them"; return; }
-      got=$(printf 'sh %s restore %s %s && echo done\n' "$R" "$(sq "$2")" "$(sq "${3:-}")" | root); echo "$got"
-      case $got in *done) ok "saves are back; those that were there are the newest copy";; *) bad "not restored";; esac;;
+      got=$(printf 'sh %s restore %s %s && echo restore-ok\n' "$R" "$(sq "$2")" "$(sq "${3:-}")" | root); echo "$got"
+      # A whole line, so no file name in an error can look like it.
+      [ "$(printf '%s\n' "$got" | tail -1)" = restore-ok ] && ok "saves are back; those that were there are the newest copy" || bad "not restored";;
     '') echo "== copies in Documents/j2me-saves"; adb shell "ls -lh $D 2>/dev/null" </dev/null | awk '/saves-/ {print "  " $5 "\t" $NF}'
       [ "$(echo "pgrep -f $R >/dev/null && echo yes" | root)" = yes ] && ok "automatic copies are on" || bad "automatic copies are off (qin.sh saves install)";;
     *) bad "saves: install, now, restore FILE [GAME]";;
