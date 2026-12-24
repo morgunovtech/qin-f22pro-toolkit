@@ -5,12 +5,20 @@
 #   qin.sh restore [--apply]  put back what is missing (dry-run unless --apply)
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db
 #   qin.sh games [--apply]    set up J2ME Loader for each game: size, full screen, speed (dry-run unless --apply)
+#   qin.sh games --neo [--apply]       the same plus a picture filter; --classic takes it off
 #   qin.sh bench [seconds]    frames per second and processor load of the J2ME game on screen now
+#   qin.sh saves install      put automatic copies of game saves on the phone (root); they go to Documents/j2me-saves
+#   qin.sh saves [now]        list the copies, or make one now
+#   qin.sh saves restore FILE [GAME]   put back every game in the copy, or one
 # Never flashes, resets, uninstalls or changes security settings. No secrets are copied.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
 APPLY=0; [ "${2:-}" = --apply ] && APPLY=1
+MODE=""
+if [ "${1:-}" = games ]; then
+  for a in "${@:2}"; do case $a in --apply) APPLY=1;; --neo|--classic) MODE=${a#--};; *) echo "games: --neo, --classic, --apply; not '$a'"; exit 1;; esac; done
+fi
 J=/sdcard/Android/data/ru.playsoftware.j2meloader/files
 TX='export PREFIX=/data/data/com.termux/files/usr HOME=/data/data/com.termux/files/home PATH=/data/data/com.termux/files/usr/bin:/system/bin'
 
@@ -151,6 +159,27 @@ tune() {
   } | awk -F= '{v[$1]=$2} END {for (k in v) print k "=" v[k]}'
 }
 
+# neo_files — the filters go to the phone.
+neo_files() {
+  [ $APPLY = 1 ] || return 0
+  adb shell "mkdir -p $J/shaders" </dev/null >/dev/null 2>&1
+  adb push config/j2me-shaders/. "$J/shaders/" >/dev/null 2>&1 </dev/null && ok "picture filters" || { bad "picture filters — not copied"; return 1; }
+}
+
+# look DEX EXCEPTION — the filter for a game: smooth outlines for drawn pictures, plain smoothing for 3D.
+look() { case ",$2," in *,sharp,*) echo sharp;; *,smooth,*) echo smooth;; *,soft,*) echo soft;; *,none,*) echo none;; *) grep -q microedition/m3g "$1" && echo soft || echo smooth;; esac; }
+
+# dress CONF FILTER — rewrites the filter in a config.json, the rest stays as it is.
+dress() {
+  x=""
+  case $2 in
+    sharp) x=',"Shader":{"fragment":"qin-sharp.fsh","vertex":"qin.vsh","name":"Qin: Clean pixels","author":"qin-f22pro-toolkit"}';;
+    smooth) x=',"Shader":{"fragment":"qin-smooth.fsh","vertex":"qin.vsh","name":"Qin: Smooth outlines","author":"qin-f22pro-toolkit"}';;
+  esac
+  linear=false; case $2 in sharp|soft) linear=true;; esac
+  tr -d '\r\n' < "$1" | sed -E 's/,? *"Shader": *\{[^}]*\}//; s/^( *\{) *,/\1/; s/("ScreenFilter": *)(true|false)/\1'$linear'/' | sed -E "s|\} *\$|$x}|"
+}
+
 conf_val() { sed -nE "s/.*\"$2\": *([0-9]+|true|false).*/\1/p" "$1" | head -1; }
 
 bench() {
@@ -176,6 +205,7 @@ games() {
   sed '$d' "$T/all" > "$T/list"
   [ -s "$T/list" ] || { echo "  no games installed in J2ME Loader"; return; }
   SAVED="$ROOT/backup/$(date +%Y-%m-%d_%H%M%S)-games"
+  [ "$MODE" != neo ] || neo_files || return
   while IFS= read -r g <&3; do
     rm -f "$T/res.jar" "$T/conf" "$T/old" "$T/new" "$T/back"
     adb pull "$J/converted/$g/res.jar" "$T/res.jar" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
@@ -217,6 +247,15 @@ games() {
       sed -E "s/(\"$k\": *)([0-9]+|true|false)/\\1$v/" "$T/new" > "$T/step" && mv "$T/step" "$T/new"
     done < "$T/want"
     [ -z "$lost" ] || { bad "$g — settings file not understood (no$lost)"; continue; }
+    if [ -n "$MODE" ]; then
+      f=none; own_look=$(known "$name" 4 | tr -d ' \r')
+      if [ "$MODE" = neo ]; then
+        adb pull "$J/converted/$g/converted.dex" "$T/dex" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
+        f=$(look "$T/dex" "$own_look")
+      fi
+      dress "$T/new" "$f" > "$T/step"
+      cmp -s "$T/step" "$T/new" || { changed="$changed $MODE: picture $f,"; mv "$T/step" "$T/new"; }
+    fi
     changed=${changed# }; changed=${changed%,}
     [ -s "$T/old" ] && [ -z "$changed" ] && { ok "$g $size ($why)"; continue; }
     if [ $APPLY = 0 ]; then echo "  would $g: $size ($why): ${changed:-new settings}"; continue; fi
@@ -243,12 +282,43 @@ games() {
   echo "== result: $FAIL failed"
 }
 
+# root — runs the commands on stdin as root on the phone.
+root() { adb shell su 2>&1 | tr -d '\r'; }
+
+saves() {
+  R=/data/adb/service.d/j2me-saves.sh; D=/sdcard/Documents/j2me-saves
+  case "${1:-}" in
+    install)
+      echo "== automatic copies of J2ME saves"
+      # Written aside and moved in place, so a lost connection leaves no half of a script to run at boot.
+      adb push scripts/j2me-saves.sh /data/local/tmp/j2me-saves.sh >/dev/null 2>&1 </dev/null
+      want=$(shasum -a 256 scripts/j2me-saves.sh | cut -d' ' -f1)
+      got=$(root <<EOF
+[ -d /data/adb/service.d ] && cp /data/local/tmp/j2me-saves.sh /data/adb/j2me-saves.new && chmod 700 /data/adb/j2me-saves.new && mv /data/adb/j2me-saves.new $R
+rm -f /data/local/tmp/j2me-saves.sh
+pkill -f $R; setsid sh $R </dev/null >/dev/null 2>&1 &
+sleep 1; sha256sum $R | cut -d' ' -f1; pgrep -f $R >/dev/null && echo running
+EOF
+)
+      case $got in *"$want"*running*) ok "installed and running; starts by itself after a reboot";; *) bad "automatic copies — not installed: $got";; esac;;
+    now) got=$(echo "sh $R now" | root); case $got in saves-*) ok "$got";; *) bad "no copy made: $got (first: qin.sh saves install)";; esac;;
+    restore)
+      [ -n "${2:-}" ] || { bad "name the copy: qin.sh saves shows them"; return; }
+      got=$(printf 'sh %s restore %s %s && echo done\n' "$R" "$(sq "$2")" "$(sq "${3:-}")" | root); echo "$got"
+      case $got in *done) ok "saves are back; those that were there are the newest copy";; *) bad "not restored";; esac;;
+    '') echo "== copies in Documents/j2me-saves"; adb shell "ls -lh $D 2>/dev/null" </dev/null | awk '/saves-/ {print "  " $5 "\t" $NF}'
+      [ "$(echo "pgrep -f $R >/dev/null && echo yes" | root)" = yes ] && ok "automatic copies are on" || bad "automatic copies are off (qin.sh saves install)";;
+    *) bad "saves: install, now, restore FILE [GAME]";;
+  esac
+}
+
 case "${1:-}" in
+  saves) preflight; saves "${2:-}" "${3:-}" "${4:-}"; [ "$FAIL" = 0 ];;
   bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   games) preflight; games; [ "$FAIL" = 0 ];;
   check) preflight; check; [ "$FAIL" = 0 ];;
   backup) preflight; backup; [ "$FAIL" = 0 ];;
   restore) preflight; restore; [ "$FAIL" = 0 ];;
   restore-launcher) preflight; restore_launcher; [ "$FAIL" = 0 ];;
-  *) sed -n '2,9p' "$ROOT/scripts/${0##*/}"; exit 1;;
+  *) sed -n '2,13p' "$ROOT/scripts/${0##*/}"; exit 1;;
 esac

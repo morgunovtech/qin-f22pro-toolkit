@@ -71,6 +71,16 @@ scripts/qin.sh restore-launcher --apply
   `adb shell rm -r /sdcard/Android/data/ru.playsoftware.j2meloader/files/templates/Qin128x160`
   (и так же два других).
 
+## Режим Neoclassic и копии сохранений
+
+- `qin.sh games --neo` — `scripts/qin.sh games --classic --apply` убирает фильтр
+  у всех игр. Настройки, которые заменил каждый запуск, лежат в
+  `backup/<дата>-games/`. Сами файлы: удалите `qin*` из `shaders/` в
+  `/sdcard/Android/data/ru.playsoftware.j2meloader/files/`.
+- `qin.sh saves install` — остановить скрипт и удалить его:
+  `adb shell "su -c 'rm -r /data/adb/service.d/j2me-saves.sh /data/adb/j2me-saves; pkill -f j2me-saves.sh'"`.
+  Копии останутся в `Documents/j2me-saves`; удалите их сами, если не нужны.
+
 ## Настройки, которые меняли на сессию
 
 - **Private DNS** ставили на `hostname` / `dns.adguard-dns.com`. Выключить:
