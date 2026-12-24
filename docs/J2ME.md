@@ -33,14 +33,19 @@ Not measured: battery life.
 ## Neoclassic mode
 
 `scripts/qin.sh games --neo --apply` adds a smoother picture on top of the
-settings above; `--classic --apply` takes it away again. Speed, size, sound and
+settings above; `--classic --apply` takes these filters
+off and turns smoothing off. A shader you picked yourself stays with `--classic`;
+`--neo` replaces it, and the old settings are in `backup/`. Speed, size, sound and
 keys are the same in both.
 
 Drawn games get the `qin-smooth` filter: a shader that rounds the steps of
-enlarged pixels. 3D games get the plain soft filter. Frames and processor load
+enlarged pixels. 3D games get the plain soft filter; they are known by the two
+usual 3D libraries (M3G and Mascot Capsule), so a game that draws 3D by itself
+counts as drawn. Frames and processor load
 did not change; the graphics chip went from 1% to 12–21%. If a shader file is
 missing or broken, the game runs with the ordinary picture. `qin-sharp` and
-`qin-lcd` can be picked in the emulator's own menu. A game that needs another
+`qin-lcd` can be picked in the emulator's own menu; both need the screen filter
+turned on in the game's settings. A game that needs another
 filter is named in the fourth column of `config/j2me-games.tsv`.
 
 Tried and left out:
@@ -127,9 +132,9 @@ Long runs with the filter on, keys pressed all the time, charging over USB:
 | Duke Nukem Mobile 3D | 10 min | 30 | 37% | 31.0 → 30.5 °C |
 | Need for Speed Shift | 8 min, then the phone was unplugged | 22–30 | 71–102% | 30.5 → 30.7 °C |
 
-None of them closed, memory stayed between 38 and 61 MB. Not checked yet: that a
-game shows its progress after `saves restore`, and that the automatic copies start
-again after a reboot.
+None of them closed, memory stayed between 38 and 61 MB. Not checked on
+the phone yet: that a game shows its progress after `saves restore`, the last fixes
+to that command, and that the automatic copies start again after a reboot.
 
 What to know about builds and keys:
 

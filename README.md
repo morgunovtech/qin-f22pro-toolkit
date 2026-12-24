@@ -137,7 +137,8 @@ start it, run the command and keep playing.
 
 `games --neo` keeps all that and adds what old phones could not do: a filter that
 rounds the stair-steps of drawn games (3D games get plain smoothing). It does not
-make games faster. `--classic` returns the picture to what it was. What it costs:
+make games faster. `--classic` takes these filters off and turns smoothing off; the settings
+each run replaced are in `backup/<date>-games/`. What it costs:
 [docs/J2ME.md](docs/J2ME.md#neoclassic-mode).
 
 `saves install` puts one script on the phone that Magisk starts at boot. When

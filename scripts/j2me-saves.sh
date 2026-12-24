@@ -45,24 +45,27 @@ copy() {
 
 restore() {
   a=$OUT/${1##*/}; [ -f "$a" ] || die "no such copy: $1"
+  only=${2%/}; case $only in */*|.|..) die "not the name of a game: $2";; esac
   playing && die "a game is running: close it first"
   # The folder is synced, so the archive is not trusted: plain files under data/ only.
   tar -tzf "$a" >/dev/null || die "the copy is damaged"
   tar -tzf "$a" | grep -qE '^/|(^|/)\.\.(/|$)' && die "the copy has paths outside its folder"
   tar -tzf "$a" | grep -qvE '^data(/|$)' && die "the copy has something besides saves"
-  tar -tvzf "$a" | grep -qv '^[-d]' && die "the copy has links or devices"
+  tar -tvzf "$a" | grep -qE '^[^-d]| link to | -> ' && die "the copy has links or devices"
   t=$W/restore; rm -rf "$t"; mkdir -p "$t" && tar -xzf "$a" -C "$t" || { rm -rf "$t"; die "the copy does not unpack"; }
-  [ -z "$2" ] || [ -d "$t/data/$2" ] || { rm -rf "$t"; die "no such game in this copy: $2"; }
+  # A hard link may be listed as a plain file: look again at what came out, before touching owners and rights.
+  odd=$(find "$t" ! -type d ! -type f -o -type f -links +1) && [ -z "$odd" ] || { rm -rf "$t"; die "the copy has links or devices"; }
+  [ -z "$only" ] || [ -d "$t/data/$only" ] || { rm -rf "$t"; die "no such game in this copy: $only"; }
   if [ -n "$(state)" ]; then copy >/dev/null || { rm -rf "$t"; die "the present saves were not copied: nothing changed"; }; fi
   am force-stop ru.playsoftware.j2meloader
-  own=$(stat -c %u:%g "$F/data"); bad=0
+  own=$(stat -c %u:%g "$F/data"); bad=0; done=0
   for g in "$t"/data/*/; do
-    g=${g%/}; n=${g##*/}; [ -z "$2" ] || [ "$n" = "$2" ] || continue
+    g=${g%/}; n=${g##*/}; [ -d "$g" ] || continue; [ -z "$only" ] || [ "$n" = "$only" ] || continue
     chown -R "$own" "$g"; find "$g" -type d -exec chmod 2770 {} +; find "$g" -type f -exec chmod 660 {} +
     # The old folder goes away only after the new one is in place.
     rm -rf "$F/data/.new"
     if cp -a "$g" "$F/data/.new" && { [ ! -d "$F/data/$n" ] || mv "$F/data/$n" "$t/old"; } && mv "$F/data/.new" "$F/data/$n"; then
-      echo "restored: $n"
+      echo "restored: $n"; done=$((done+1))
     else
       [ -d "$F/data/$n" ] || [ ! -d "$t/old" ] || mv "$t/old" "$F/data/$n"
       echo "NOT restored: $n"; bad=1
@@ -70,7 +73,8 @@ restore() {
     rm -rf "$F/data/.new" "$t/old"
   done
   restorecon -R "$F/data" 2>/dev/null
-  rm -rf "$t"; return $bad
+  rm -rf "$t"; [ $done -gt 0 ] || { echo "nothing restored"; return 1; }
+  return $bad
 }
 
 case $1 in

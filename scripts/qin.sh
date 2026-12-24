@@ -167,17 +167,39 @@ neo_files() {
 }
 
 # look DEX EXCEPTION — the filter for a game: smooth outlines for drawn pictures, plain smoothing for 3D.
-look() { case ",$2," in *,sharp,*) echo sharp;; *,smooth,*) echo smooth;; *,soft,*) echo soft;; *,none,*) echo none;; *) grep -q microedition/m3g "$1" && echo soft || echo smooth;; esac; }
+look() { case ",$2," in *,sharp,*) echo sharp;; *,smooth,*) echo smooth;; *,soft,*) echo soft;; *,none,*) echo none;; *) grep -qE 'microedition/m3g|mascotcapsule/micro3d' "$1" && echo soft || echo smooth;; esac; }
 
-# dress CONF FILTER — rewrites the filter in a config.json, the rest stays as it is.
+# no_shader CONF [ANY] — config.json on one line without its "Shader" block: ours (qin-*), or anyone's with ANY.
+# Counts brackets, because a shader with settings has blocks inside; fails when the brackets do not add up.
+no_shader() {
+  tr -d '\r\n' < "$1" | awk -v any="${2:-}" '{
+    s=$0; i=match(s, /,? *"Shader": *\{/)
+    if (i) {
+      d=0; q=0; e=0
+      for (j=i+RLENGTH-1; j<=length(s); j++) {
+        c=substr(s, j, 1)
+        if (q) {if (c == "\\") j++; else if (c == "\"") q=0; continue}
+        if (c == "\"") q=1; else if (c == "{") d++; else if (c == "}" && --d == 0) {e=j; break}
+      }
+      if (!e) exit 1
+      b=substr(s, i, e-i+1)
+      if (any != "" || b ~ /"fragment": *"qin-/) {s=substr(s, 1, i-1) substr(s, e+1); sub(/^ *\{ *,/, "{", s)}
+    }
+    printf "%s", s; ok=1} END {exit !ok}'
+}
+
+# dress CONF FILTER [SMOOTHING] — rewrites the filter in a config.json, the rest stays as it is.
+# "none" takes off this toolkit's filters only. SMOOTHING is the game's own ScreenFilter, which wins.
 dress() {
-  x=""
+  x=""; any=yes; [ "$2" != none ] || any=""
   case $2 in
     sharp) x=',"Shader":{"fragment":"qin-sharp.fsh","vertex":"qin.vsh","name":"Qin: Clean pixels","author":"qin-f22pro-toolkit"}';;
     smooth) x=',"Shader":{"fragment":"qin-smooth.fsh","vertex":"qin.vsh","name":"Qin: Smooth outlines","author":"qin-f22pro-toolkit"}';;
   esac
-  linear=false; case $2 in sharp|soft) linear=true;; esac
-  tr -d '\r\n' < "$1" | sed -E 's/,? *"Shader": *\{[^}]*\}//; s/^( *\{) *,/\1/; s/("ScreenFilter": *)(true|false)/\1'$linear'/' | sed -E "s|\} *\$|$x}|"
+  linear=false; case $2 in sharp|soft) linear=true;; esac; linear=${3:-$linear}
+  no_shader "$1" "$any" > "$1.bare" || return 1
+  [ -z "$x" ] || grep -q '} *$' "$1.bare" || return 1
+  sed -E 's/("ScreenFilter": *)(true|false)/\1'"$linear"'/' "$1.bare" | sed -E "s|\} *\$|$x}|"
 }
 
 conf_val() { sed -nE "s/.*\"$2\": *([0-9]+|true|false).*/\1/p" "$1" | head -1; }
@@ -253,7 +275,8 @@ games() {
         adb pull "$J/converted/$g/converted.dex" "$T/dex" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
         f=$(look "$T/dex" "$own_look")
       fi
-      dress "$T/new" "$f" > "$T/step"
+      own_smooth=$(printf '%s\n' "$own_set" | tr ',' '\n' | sed -n 's/^ScreenFilter=//p' | tail -1)
+      dress "$T/new" "$f" "$own_smooth" > "$T/step" || { bad "$g — its filter settings are not understood, left as is"; continue; }
       cmp -s "$T/step" "$T/new" || { changed="$changed $MODE: picture $f,"; mv "$T/step" "$T/new"; }
     fi
     changed=${changed# }; changed=${changed%,}
