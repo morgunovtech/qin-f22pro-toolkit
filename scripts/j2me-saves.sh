@@ -5,14 +5,16 @@
 #   (no argument)        copy the saves if they changed and no game is on the screen: looks every
 #                        10 minutes, and every minute during a game, so the copy comes soon after it
 #   now                  copy at once, even if nothing changed
+#   list                 the copies, newest first: FILE <tab> size
+#   games FILE           the games in a copy
 #   restore FILE [GAME]  put back every game in the copy, or one; what is there now is copied first
 #
 # Copies: Documents/j2me-saves/saves-DATE.tar.gz, the last 20. Nothing is ever sent anywhere by this script.
-M=/data/media/0
+M=${J2ME_MEDIA:-/data/media/0}
 F=$M/Android/data/ru.playsoftware.j2meloader/files
 OUT=$M/Documents/j2me-saves
-W=/data/adb/j2me-saves
-L=/dev/j2me-saves.lock  # in memory: a reboot clears it
+W=${J2ME_SAVES_WORK:-/data/adb/j2me-saves}
+L=${J2ME_SAVES_LOCK:-/dev/j2me-saves.lock}  # in memory: a reboot clears it
 KEEP=20
 umask 077
 
@@ -56,13 +58,22 @@ copy() {
   echo "$n"
 }
 
+# keep_old DIR — saves that have nowhere to go back to: out of the way of the next restore.
+keep_old() {
+  k=$W/kept-$(date +%Y-%m-%d_%H%M%S); while [ -e "$k" ]; do k=$k-; done
+  mv "$1" "$k" && echo "earlier saves are kept in $k"
+}
+
 restore() {
   a=$OUT/${1##*/}; [ -f "$a" ] || die "no such copy: $1"
   only=${2%/}; case $only in */*|.|..) die "not the name of a game: $2";; esac
   playing && die "a game is running: close it first"
   # The folder is synced, so the archive is not trusted: plain files under data/ only. What is checked and
   # unpacked is a private copy: nobody can change it in between.
-  t=$W/restore; rm -rf "$t"; mkdir -p "$t" && cp "$a" "$t/a.tar.gz" || die "the copy is not readable"
+  t=$W/restore
+  # A restore that was cut short may have left the only copy of someone's saves here.
+  if [ -n "$(ls -A "$t/old" 2>/dev/null)" ]; then keep_old "$t/old" || die "saves of an interrupted restore are in $t/old: move them first"; fi
+  rm -rf "$t"; mkdir -p "$t" && cp "$a" "$t/a.tar.gz" || die "the copy is not readable"
   a=$t/a.tar.gz
   tar -tzf "$a" >/dev/null || die "the copy is damaged"
   tar -tzf "$a" | grep -qE '^/|(^|/)\.\.(/|$)' && die "the copy has paths outside its folder"
@@ -82,15 +93,15 @@ restore() {
     g=${g%/}; n=${g##*/}; [ -d "$g" ] || continue; [ -z "$only" ] || [ "$n" = "$only" ] || continue
     chown -R "$own" "$g"; find "$g" -type d -exec chmod 2770 {} +; find "$g" -type f -exec chmod 660 {} +
     # The old folder goes away only after the new one is in place.
-    rm -rf "$F/data/.new"
-    if cp -a "$g" "$F/data/.new" && { [ ! -d "$F/data/$n" ] || mv "$F/data/$n" "$t/old"; } && mv "$F/data/.new" "$F/data/$n"; then
-      echo "restored: $n"; count=$((count+1)); rm -rf "$t/old"
+    rm -rf "$F/data/.new"; mkdir -p "$t/old"
+    if cp -a "$g" "$F/data/.new" && { [ ! -d "$F/data/$n" ] || mv "$F/data/$n" "$t/old/$n"; } && mv "$F/data/.new" "$F/data/$n"; then
+      echo "restored: $n"; count=$((count+1)); rm -rf "$t/old"; rm -rf "$F/data/.new"
     else
-      [ -d "$F/data/$n" ] || [ ! -d "$t/old" ] || mv "$t/old" "$F/data/$n" ||
-        { k=$W/kept-$(date +%Y-%m-%d_%H%M%S); mv "$t/old" "$k" && echo "its saves are in $k"; }
-      echo "NOT restored: $n"; bad=1
+      # Stop here: the next game would only add to the trouble. Under its own name, so games never mix.
+      rm -rf "$F/data/.new"
+      if [ -d "$t/old/$n" ]; then { [ ! -e "$F/data/$n" ] && mv "$t/old/$n" "$F/data/$n"; } || keep_old "$t/old"; fi
+      echo "NOT restored: $n"; bad=1; break
     fi
-    rm -rf "$F/data/.new"
   done
   restorecon -R "$F/data" 2>/dev/null
   [ $count -gt 0 ] || { echo "nothing restored"; return 1; }
@@ -98,8 +109,10 @@ restore() {
 }
 
 case $1 in
+  list) for a in "$OUT"/saves-*.tar.gz; do [ -f "$a" ] && printf '%s\t%s\n' "${a##*/}" "$(du -h "$a" | cut -f1)"; done | sort -r;;
+  games) tar -tzf "$OUT/${2##*/}" 2>/dev/null | sed -nE 's|^data/([^/]+)/.*|\1|p' | sort -u;;
   now) lock || exit 1; trap 'rm -rf "$L"' EXIT; copy;;
-  restore) [ -n "$2" ] || die "restore FILE [GAME]"; lock || exit 1; trap 'rm -rf "$L"; [ -e "$W/restore/old" ] || rm -rf "$W/restore"' EXIT; restore "$2" "$3";;
+  restore) [ -n "$2" ] || die "restore FILE [GAME]"; lock || exit 1; trap 'rm -rf "$L"; [ -n "$(ls -A "$W/restore/old" 2>/dev/null)" ] || rm -rf "$W/restore"' EXIT; restore "$2" "$3";;
   '') while :; do
         # The storage appears only after the first unlock. A sleeping phone is not woken for this.
         if on_screen; then sleep 60; continue; fi
@@ -107,5 +120,5 @@ case $1 in
         # Ten minutes, cut short when a game starts.
         i=0; while [ $i -lt 10 ] && ! on_screen; do sleep 60; i=$((i+1)); done
       done;;
-  *) die "now | restore FILE [GAME]";;
+  *) die "list | games FILE | now | restore FILE [GAME]";;
 esac
