@@ -34,14 +34,14 @@ PKGS="com.termux com.vrem.wifianalyzer de.markusfisch.android.binaryeye net.gsan
 apk_for() { case $1 in
   com.termux) echo apk/termux-app_v0.118.3+github-debug_arm64-v8a.apk;;
   com.vrem.wifianalyzer) echo apk/WiFiAnalyzer-3.3.1.apk;;
-  de.markusfisch.android.binaryeye) echo apk/BinaryEye-1.77.1.apk;;
+  de.markusfisch.android.binaryeye) echo apk/BinaryEye-1.77.4.apk;;
   net.gsantner.markor) echo apk/net.gsantner.markor-v164-2026.10.0-flavorDefault-release.apk;;
-  com.github.catfriend1.syncthingfork) echo apk/com.github.catfriend1.syncthingfork_release_v2.2.0.0_arm64-v8a.apk;;
+  com.github.catfriend1.syncthingfork) echo apk/com.github.catfriend1.syncthingfork_release_v2.2.0.2_arm64-v8a.apk;;
   de.kai_morich.simple_usb_terminal) echo apk/SimpleUsbTerminal-7710eb7-debug.apk;;
-  com.android.gpstest) echo apk/GPSTest-googleRelease-v3.10.6.apk;;
-  com.fr3ts0n.ecu.gui.androbd) echo apk/AndrOBD-fdroid-20710.apk;;
+  com.android.gpstest) echo apk/GPSTest-googleRelease-v3.11.0.apk;;
+  com.fr3ts0n.ecu.gui.androbd) echo apk/AndrOBD-fdroid-30002.apk;;
   com.emanuelef.remote_capture) echo apk/PCAPdroid_v2.0.5.apk;;
-  de.seemoo.at_tracking_detection) echo apk/de.seemoo.at_tracking_detection_69.apk;;
+  de.seemoo.at_tracking_detection) echo apk/de.seemoo.at_tracking_detection_70.apk;;
   f.cking.software) echo apk/BLERadar-fdroid-1708536381.apk;;
   *) echo "";; esac; }
 
