@@ -22,7 +22,9 @@ This repo must never carry anything device-unique or redistributed:
 
 ## What it creates outside the repo
 
-Nothing: no bots, servers, API keys, DNS records, or cloud projects. Tearing it
+No bots, servers, API keys, DNS records, or cloud projects. On the phone,
+`qin.sh saves install` leaves a start-up script, and `games --neo` leaves filters;
+`docs/ROLLBACK.md` says how to remove them. Tearing it
 down is `gh repo delete`.
 
 ## Conventions

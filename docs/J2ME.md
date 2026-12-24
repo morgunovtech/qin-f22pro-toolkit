@@ -30,6 +30,34 @@ difference of a few per cent means nothing.
 
 Not measured: battery life.
 
+## Neoclassic mode
+
+`scripts/qin.sh games --neo --apply` adds a smoother picture on top of the
+settings above; `--classic --apply` takes these filters
+off, `qin-lcd` included, and turns smoothing off unless the game has its own
+`ScreenFilter` in `config/j2me-games.tsv`. Any other shader stays with `--classic`;
+`--neo` replaces it, and the old settings are in `backup/`. Speed, size, sound and
+keys are the same in both.
+
+Drawn games get the `qin-smooth` filter: a shader that rounds the steps of
+enlarged pixels. 3D games get the plain soft filter; they are known by the two
+usual 3D libraries (M3G and Mascot Capsule), so a game that draws 3D by itself
+counts as drawn. Frames and processor load
+did not change; the graphics chip went from 1% to 12–21%. If a shader file is
+missing or broken, the game runs with the ordinary picture. `qin-sharp` and
+`qin-lcd` can be picked in the emulator's own menu; both need the screen filter
+turned on in the game's settings. A game that needs another
+filter is named in the fourth column of `config/j2me-games.tsv`.
+
+Tried and left out:
+
+- **Other instruments for MIDI music** (sound banks TimGM6mb and GeneralUser GS).
+  By ear, on the phone's own speaker, the standard sound was the better one. They
+  also cost up to half a core while a tune plays (Prince of Persia 3: 15% → 66%)
+  and 12 or 63 MB of memory. A bank can still be chosen in the emulator's menu.
+- **The emulator's speed switches** (`ImmediateMode`, `ParallelRedrawScreen`,
+  `HwAcceleration`): nothing beyond noise on three heavy games.
+
 ## Games that were run
 
 2026-12-24, all at 240×320 with the settings above, keys pressed for 120 ms by a
@@ -61,8 +89,53 @@ script. Frames differ because most games set their own pace: Metal Slug 3 gives
 | Strategy | Townsmen 6 | map | 12 | 28% |
 | Strategy | Ancient Empires II | map | 15 | 22% |
 
-Need for Speed Shift ran for ten minutes without closing; the battery went from
-30.9 to 31.5 °C while charging over USB. Saved games were not checked.
+Thirty more, the same day, with the neoclassic filter on. A low number may be a
+menu or a still scene, not the speed of the game:
+
+| Genre | Game | Reached | Frames/s |
+|---|---|---|---|
+| Horror | Alien Quarantine | intro | 16 |
+| Horror | Resident Evil: Degeneration | first mission | 10 |
+| Horror | Resident Evil: The Missions | mission menu | 17 |
+| Horror | Resident Evil: Uprising | first level | 24 |
+| Horror | Silent Hill | tutorial | 19 |
+| Horror | Silent Hill 2 | tutorial | 19 |
+| Horror | Silent Hill 3 | first scene | 24 |
+| Horror | Call of Cthulhu: The Darkness Within | main menu | 10 |
+| Horror | Dead Rising | menu | 25 |
+| Horror | Zombie Infection 2 | first level | 19 |
+| RPG, first person | Doom II RPG | intro | 30 |
+| RPG, first person | Orcs & Elves | first level | 30 |
+| RPG, first person | Orcs & Elves II | intro | 30 |
+| Shooter, first person | Alien Shooter 3D | first level | 11 |
+| Shooter, first person | Army Rangers 3D | first scene | 13 |
+| Shooter, first person | Contr Terrorism 3D | weapon shop | not measured |
+| Shooter, first person | Duke Nukem Mobile 3D (3D) | first level | 18 |
+| Shooter | BioShock | intro | 25 |
+| Shooter | Brothers in Arms: Earned in Blood | first mission | 12 |
+| Shooter | Far Cry 2 | intro | 24 |
+| Shooter | Ghost Recon: Future Soldier | first briefing | 16 |
+| Shooter | Medal of Honor 2010 | first level | 15 |
+| Shooter | Modern Combat 4 | first level | 16 |
+| Shooter | N.O.V.A. | first level | 15 |
+| Stealth | Metal Gear | first level | 16 |
+| Stealth | Splinter Cell: Pandora Tomorrow | first level | 15 |
+| Stealth | Splinter Cell: Chaos Theory | first mission loading | 8 |
+| Stealth | Splinter Cell: Double Agent | first level | 12 |
+| Stealth | Splinter Cell: Conviction | first mission loading | 15 |
+| Adventure | S.T.A.L.K.E.R. Mobile 2D | map | not measured |
+
+Long runs with the filter on, keys pressed all the time, charging over USB:
+
+| Game | Ran | Frames/s | Load | Battery |
+|---|---|---|---|---|
+| Splinter Cell: Pandora Tomorrow | 10 min | 15 | 115% | 30.3 → 30.9 °C |
+| Duke Nukem Mobile 3D | 10 min | 30 | 37% | 31.0 → 30.5 °C |
+| Need for Speed Shift | 8 min, then the phone was unplugged | 22–30 | 71–102% | 30.5 → 30.7 °C |
+
+None of them closed, memory stayed between 38 and 61 MB. Not checked on
+the phone yet: that a game shows its progress after `saves restore`, the last fixes
+to that command, and that the automatic copies start again after a reboot.
 
 What to know about builds and keys:
 
@@ -72,6 +145,9 @@ What to know about builds and keys:
 - After a crash the emulator offers to send a report, and shows it again over
   the next game too. Press Cancel once.
 - Gangstar 2 takes the digit 5 at «Press any key», not the centre key.
+- Contr Terrorism 3D, episodes 2 and 3, have a Bluetooth mode. Episode 3 asks for
+  access to nearby devices at the start and closes if you refuse; the first
+  episode does not ask.
 - J2ME Loader has no access to the storage, so a game opened by a direct file
   path must lie in its own folder,
   `/sdcard/Android/data/ru.playsoftware.j2meloader/files/`.

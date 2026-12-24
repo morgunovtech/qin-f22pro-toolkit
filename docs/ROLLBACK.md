@@ -71,6 +71,17 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
   `adb shell rm -r /sdcard/Android/data/ru.playsoftware.j2meloader/files/templates/Qin128x160`
   (and the same for the other two).
 
+## Neoclassic mode and copies of saved games
+
+- `qin.sh games --neo` — `scripts/qin.sh games --classic --apply` takes the filter
+  off every game. The settings each run replaced are in `backup/<date>-games/`.
+  The files themselves: remove `qin*` from `shaders/` in
+  `/sdcard/Android/data/ru.playsoftware.j2meloader/files/`.
+- `qin.sh saves install` — stop the script and remove it:
+  `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`.
+  The copies stay in `Documents/j2me-saves`; delete them yourself if you do not
+  need them.
+
 ## Settings touched during setup
 
 - **Private DNS** was set to `hostname` / `dns.adguard-dns.com`. Turn off:

@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-24
+
+### Added
+- `qin.sh games --neo --apply`: neoclassic mode, a smoother picture at no
+  cost in speed; `--classic --apply` takes it away.
+- `qin.sh saves`: `install` puts a script on the phone that copies game saves by
+  itself a minute or two after a game; `now`, a list of copies, and `restore`
+  for all games or one.
+- `docs/J2ME.md`: what the filters cost, why the music stays standard, and 30 more
+  games run.
+
 ## [1.3.0] — 2026-12-24
 
 ### Added

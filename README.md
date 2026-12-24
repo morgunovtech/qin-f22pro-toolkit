@@ -35,9 +35,12 @@ with the D-pad, launch with OK.
 ```
 scripts/
   qin.sh            check / back up / restore the setup from a Mac or Linux box (adb)
+  j2me-saves.sh     runs on the phone: copies of J2ME saved games (`qin.sh saves install`)
   qt                Qin quick tools — a one-key Termux menu (no root, every net call times out)
 config/
   j2me-templates/   four J2ME Loader profiles (QinQVGA, 128x160, 176x220, 320x240)
+  j2me-shaders/     picture filters for J2ME Loader (`qin.sh games --neo`)
+  j2me-games.tsv    games that need values of their own
   irblaster-macros.sample.json   the macro file format for the IR Blaster app
 docs/
   APPS.md           every app: source link + SHA-256 to verify before installing
@@ -103,6 +106,9 @@ scripts/qin.sh backup             # copy settings + J2ME saves into backup/<date
 scripts/qin.sh restore [--apply]  # put back what's missing (dry-run unless --apply)
 scripts/qin.sh restore-launcher [--apply]  # home-screen layout from config/launcher_4_by_4.db (docs/ROLLBACK.md)
 scripts/qin.sh games [--apply]    # set up each J2ME game: size, full screen, speed (dry-run unless --apply)
+scripts/qin.sh games --neo [--apply]  # the same plus a smoother picture; --classic takes it off
+scripts/qin.sh saves install      # the phone keeps copies of saved games by itself (needs root)
+scripts/qin.sh saves              # list the copies; saves now | saves restore FILE [GAME]
 scripts/qin.sh bench [seconds]    # frames per second and processor load of the game on screen now
 ```
 
@@ -128,6 +134,21 @@ It overwrites these settings if you changed them by hand, so look at the dry run
 first; the old file is saved in `backup/`. To keep your own values for a game,
 add a line to `config/j2me-games.tsv`. `bench` shows how a game really runs:
 start it, run the command and keep playing.
+
+`games --neo` keeps all that and adds what old phones could not do: a filter that
+rounds the stair-steps of drawn games (3D games get plain smoothing). It does not
+make games faster. `--classic` takes these filters off and turns smoothing off (unless
+the game has its own `ScreenFilter` in `config/j2me-games.tsv`); the settings
+each run replaced are in `backup/<date>-games/`. What it costs:
+[docs/J2ME.md](docs/J2ME.md#neoclassic-mode).
+
+`saves install` puts one script on the phone that Magisk starts at boot. When
+saved games changed, it writes a copy to `Documents/j2me-saves` a minute or so
+after you leave the game (ten at most, not counting the time the phone sleeps) and keeps the last 20. The copies stay on the phone unless
+you sync that folder, for example with Syncthing. `saves restore` first copies
+what is there now, so it can be undone; it never removes the saves of a game that
+is not in the copy. To remove the script:
+[docs/ROLLBACK.md](docs/ROLLBACK.md).
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
 menu above. No root, no listening services, every network call has a timeout.
