@@ -23,9 +23,9 @@ home() {
   root -c "$SYS/am start -a android.intent.action.MAIN -c android.intent.category.HOME" >/dev/null ||
     am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1
 }
-# leave — nobody pressed anything. Whoever went on to another app stays there.
+# leave — nobody pressed anything. Whoever went on to another app, or to another Termux session, stays there.
 leave() {
-  ! root -c "$SYS/dumpsys window | grep -q 'mCurrentFocus.* com.termux/'" || home
+  [ "$(root -c "$SYS/ls -ln /dev/pts | grep -c ' $UID '")" != 1 ] || ! root -c "$SYS/dumpsys window | grep -q 'mCurrentFocus.* com.termux/'" || home
   exit 0
 }
 trap 'printf "\033[?25h"' EXIT; trap 'exit 0' HUP TERM INT

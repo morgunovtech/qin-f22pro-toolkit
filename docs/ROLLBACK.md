@@ -101,7 +101,7 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
   you want them back.
 - In `~/.termux/termux.properties` delete the lines
   `hide-soft-keyboard-on-startup = true` and
-  `disable-terminal-session-change-toast = true`.
+  `disable-terminal-session-change-toast = true`, unless you had set them yourself.
 - Take the icon off the home screen, if you made one, and in Magisk → Superuser switch Termux off.
 - If `qin.sh games` was cut off half-way, `/data/adb/j2me-set.run*` may be left; it
   holds the settings that run replaced.

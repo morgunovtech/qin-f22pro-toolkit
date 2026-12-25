@@ -163,7 +163,7 @@ send_set() {
   (cd "$t" && COPYFILE_DISABLE=1 tar -cf j2me-set.tar scripts config) && adb push "$t/j2me-set.tar" /data/local/tmp/j2me-set.tar >/dev/null 2>&1 </dev/null
   rm -rf "$t"
   got=$(root <<EOF
-umask 077; [ ! -d $1/state ] || mv $1 $1-\$(date +%Y-%m-%d_%H%M%S); rm -rf $1; mkdir -p $1 && cd $1 && tar -xf /data/local/tmp/j2me-set.tar && chown -R 0:0 . && chmod 700 scripts/j2me-set.sh
+umask 077; [ ! -d $1/state ] || { k=$1-\$(date +%Y-%m-%d_%H%M%S); [ ! -e \$k ] && mv $1 \$k; } || { echo "settings of an interrupted run could not be set aside"; exit 1; }; rm -rf $1; mkdir -p $1 && cd $1 && tar -xf /data/local/tmp/j2me-set.tar && chown -R 0:0 . && chmod 700 scripts/j2me-set.sh
 rm -f /data/local/tmp/j2me-set.tar
 export LC_ALL=C; $(declare -f sums)
 sums sha256sum
@@ -220,8 +220,10 @@ cp /data/local/tmp/j2me-menu $U/usr/bin/games.new && chmod 755 $U/usr/bin/games.
 mkdir -p $U/home/.shortcuts && chmod 700 $U/home/.shortcuts
 printf '#!%s/usr/bin/bash\nexec games\n' $U > $U/home/.shortcuts/$ICON && chmod 700 $U/home/.shortcuts/$ICON
 mkdir -p $U/home/.termux
-grep -q '^ *hide-soft-keyboard-on-startup' $U/home/.termux/termux.properties 2>/dev/null || printf '\nhide-soft-keyboard-on-startup = true\n' >> $U/home/.termux/termux.properties
-grep -q '^ *disable-terminal-session-change-toast' $U/home/.termux/termux.properties || printf 'disable-terminal-session-change-toast = true\n' >> $U/home/.termux/termux.properties
+P=$U/home/.termux/termux.properties
+for k in hide-soft-keyboard-on-startup disable-terminal-session-change-toast; do
+  grep -q "^ *\$k *= *true" \$P 2>/dev/null || { [ ! -e \$P ] || sed -i "/^ *\$k *=/d" \$P; printf '\n%s = true\n' \$k >> \$P; }
+done
 sha256sum $U/usr/bin/qin-root.sh $U/usr/bin/games | cut -d' ' -f1
 EOF
 )
@@ -261,7 +263,7 @@ start() {
       got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
 umask 022
 for x in qin-start qt; do cp /data/local/tmp/\$x $U/usr/bin/\$x.new && chmod 755 $U/usr/bin/\$x.new && mv $U/usr/bin/\$x.new $U/usr/bin/\$x; done
-cd $U/home && { printf '%s\n' '[ -n "\$QIN_STARTED\$SSH_CONNECTION" ] || [ ! -t 0 ] || ! command -v qin-start >/dev/null || { export QIN_STARTED=1; qin-start && exit; } # qin-start'; [ ! -s .bashrc ] || grep -v '# qin-start\$' .bashrc || [ \$? = 1 ]; } > .bashrc.new && cat .bashrc.new > .bashrc; rm -f .bashrc.new
+cd $U/home && { printf '%s\n' '[ -n "\$QIN_STARTED\$SSH_CONNECTION" ] || [ ! -t 0 ] || ! command -v qin-start >/dev/null || { export QIN_STARTED=1; qin-start && exit; } # qin-start'; [ ! -s .bashrc ] || grep -v '# qin-start\$' .bashrc || [ \$? = 1 ]; } > .bashrc.new && { [ ! -e .bashrc ] || chmod \$(stat -Lc %a .bashrc) .bashrc.new; } && mv .bashrc.new "\$(readlink -f .bashrc || echo .bashrc)"
 [ -e .hushlogin ] || echo qin-start > .hushlogin
 grep -c '# qin-start\$' $U/home/.bashrc
 sha256sum $U/usr/bin/qin-start $U/usr/bin/qt | cut -d' ' -f1

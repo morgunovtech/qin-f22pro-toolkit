@@ -222,7 +222,8 @@ play() {
 # On its side Termux loses the focus: arrows do not reach the menu. The setting found first is kept in a file, so
 # it comes back even when the menu was killed.
 upright() {
-  mkdir -p "$STATE" || return 1
+  mkdir -p "$STATE/open" || return 1
+  [ -z "${QIN_OWNER:-}" ] || : > "$STATE/open/$QIN_OWNER"
   [ -s "$STATE/rotation" ] || echo "$("$SYS/settings" get system accelerometer_rotation) $("$SYS/settings" get system user_rotation)" > "$STATE/rotation" || return 1
   "$SYS/settings" put system user_rotation 0; "$SYS/settings" put system accelerometer_rotation 0
   no_keyboard
@@ -233,7 +234,14 @@ no_keyboard() {
   "$SYS/dumpsys" input_method 2>/dev/null | grep mInputShown=true >/dev/null && "$SYS/am" start -n com.termux/.app.TermuxActivity >/dev/null 2>&1
   return 0
 }
+# Two Termux sessions may be open: only the last one to go gives the rotation back. QIN_OWNER is the root shell of a
+# session (qin-root.sh); a number left by a killed one, or taken by another program since, does not count.
 as_was() {
+  [ -z "${QIN_OWNER:-}" ] || rm -f "$STATE/open/$QIN_OWNER"
+  for p in "$STATE"/open/*; do
+    grep -q as-was "/proc/${p##*/}/cmdline" 2>/dev/null && return 0
+    rm -f "$p"
+  done
   [ -s "$STATE/rotation" ] || return 0
   read -r a u < "$STATE/rotation"
   case $u in [0-3]) "$SYS/settings" put system user_rotation "$u";; esac

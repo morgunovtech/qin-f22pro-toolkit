@@ -100,7 +100,7 @@ scripts/qin.sh restore-launcher --apply
   сначала скопируйте их.
 - В `~/.termux/termux.properties` удалите строки
   `hide-soft-keyboard-on-startup = true` и
-  `disable-terminal-session-change-toast = true`.
+  `disable-terminal-session-change-toast = true`, если не задавали их сами.
 - Уберите значок с главного экрана, если делали его, а в Magisk → Superuser выключите Termux.
 - Если `qin.sh games` прервали на середине, может остаться `/data/adb/j2me-set.run*`:
   там настройки, которые заменил тот запуск.

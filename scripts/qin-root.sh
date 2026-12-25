@@ -10,7 +10,7 @@ root_open() {
   local d
   [ -z "$QIN_ROOT" ] || return 0
   d=$(mktemp -d) && mkfifo "$d/in" "$d/out" || return 1
-  su -c "unset LD_PRELOAD; PATH=$SYS:\$PATH; export PATH; $SYS/sh; $SYS/sh '$SET' as-was" < "$d/in" > "$d/out" 2>/dev/null &
+  su -c "QIN_OWNER=\$\$; export QIN_OWNER; unset LD_PRELOAD; PATH=$SYS:\$PATH; export PATH; $SYS/sh; $SYS/sh '$SET' as-was" < "$d/in" > "$d/out" 2>/dev/null &
   exec 7> "$d/in" 8< "$d/out"
   rm -r "$d"; export QIN_ROOT=1
 }
