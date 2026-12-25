@@ -117,7 +117,9 @@ S_SSH_ASK='Хост:'
 fi
 
 # line — reads an answer into REPLY, key by key. The phone's Back comes as Escape: one step back, the code $BACK.
-# An arrow begins with the same byte: it is passed over.
+# An arrow begins with the same byte: it is passed over. Its rest is waited for a moment (the bash of a Mac, where the
+# tests run too, knows whole seconds only).
+ESCAPE=0.2; [ "${BASH_VERSINFO[0]}" -gt 3 ] || ESCAPE=1
 BACK=113   # none of the tools ends with it (dig without an answer: 9), or its words would be wiped off unread
 if [ -t 0 ]; then TTY=$(stty -g); trap 'stty "$TTY"' EXIT; else TTY=''; fi
 line() {
@@ -127,7 +129,8 @@ line() {
   while IFS= read -rsn1 k; do
     case $k in
       '') break;;
-      $'\033') rest=''; IFS= read -rsn2 -t 1 rest; [ -n "$rest" ] || { REPLY=''; stty "$TTY"; echo >&2; return $BACK; };;
+      $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
+        case $rest in [[O]*) ;; *) REPLY=''; stty "$TTY"; echo >&2; return $BACK;; esac;;   # Back, also when it is pressed twice
       $'\177'|$'\b') [ -z "$REPLY" ] || { REPLY=${REPLY%?}; printf '\b \b' >&2; };;
       *) REPLY+=$k; printf '%s' "$k" >&2;;
     esac
