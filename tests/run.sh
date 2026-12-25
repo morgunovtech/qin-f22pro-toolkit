@@ -144,6 +144,9 @@ is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
 # --- qt: the T9 keyboard sends a letter for a digit, sometimes twice
 tool() { printf '%s\n\n0\n' "$1" | QT_LANG=en bash scripts/qt 2>/dev/null | grep -c '^== Device'; }
 is "qt: 9, w, ww, ьь open the same item, in any locale" "$(tool 9)$(tool w)$(tool ww)$(LC_ALL=C tool ьь)$(LC_ALL=en_US.UTF-8 tool ьь)" 11111
+stub dig 'exit 9'; stub clear ''
+# shellcheck disable=SC2016
+is "qt: a tool that failed is read before the menu comes, an empty answer is not" "$(for a in host ''; do printf '2\n%s\n\n0\n' "$a" | PATH=$W/bin:$PATH QT_LANG=en bash scripts/qt 2>&1 | grep -c 'Enter'; done | tr '\n' ' ')" "1 0 "
 
 # --- one list of apps in two places
 is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0

@@ -117,8 +117,8 @@ S_SSH_ASK='Хост:'
 fi
 
 # line — reads an answer into REPLY, key by key. The phone's Back comes as Escape: one step back, the code $BACK.
-BACK=9
 # An arrow begins with the same byte: it is passed over.
+BACK=113   # none of the tools ends with it (dig without an answer: 9), or its words would be wiped off unread
 if [ -t 0 ]; then TTY=$(stty -g); trap 'stty "$TTY"' EXIT; else TTY=''; fi
 line() {
   local k rest

@@ -300,7 +300,7 @@ EOF
 }
 
 # The other project may be a release that knows nothing of these settings, and would leave them as they are.
-rows_note() { ! in_termux "${KEEP#"$U"/}/extra-keys" || note "so do its settings of Termux: no on-screen keys, Back as Escape, bigger letters. To change them: 'extra-keys' and 'back-key' in ~/.termux/termux.properties (yours from before: ~/.config/qin-f22pro), and a pinch for the letters"; }
+rows_note() { ! in_termux "${KEEP#"$U"/}/extra-keys" || note "the settings of Termux stay, the other project uses them: no on-screen keys, Back as Escape, bigger letters. To change them: 'extra-keys' and 'back-key' in ~/.termux/termux.properties (yours from before: ~/.config/qin-f22pro), and a pinch for the letters"; }
 
 # base_remove ME OTHER — what the two projects share, unless the other one (its command in Termux) still needs it.
 base_remove() {
