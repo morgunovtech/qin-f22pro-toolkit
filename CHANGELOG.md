@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- `check` no longer counts Termux:Widget as missing: it is optional.
+
 ## [1.5.0] — 2026-12-25
 
 ### Added
