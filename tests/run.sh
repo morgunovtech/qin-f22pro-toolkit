@@ -47,6 +47,14 @@ is "DNS did not go back: said, and the record is kept" "$(echo "$out" | grep -c 
 : > "$LOG"; out=$(SU='' DNS_NOW=other.dns ./uninstall.sh)
 is "DNS changed by the owner since: left" "$(echo "$out" | grep -c 'note  Private DNS was changed since')" 1
 
+# --- the root shell of the menus: what a script says and its exit code come back
+cat > "$W/say.sh" <<'EOF'
+printf 'one\ntwo %s\n' "$1"; exit 3
+EOF
+# shellcheck disable=SC2016
+got=$(stub su 'shift; exec sh -c "$1"'; PATH=$W/bin:$PATH QIN_SYS=/bin QIN_SCREEN=/dev/null bash -c '. scripts/qin-root.sh; QIN_ROOT=; root_open; root "$0" "it'"'"'s  me"; echo " $?"' "$W/say.sh")
+is "root shell: words, output, exit code" "$got" "$(printf "one\ntwo it's  me 3")"
+
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
