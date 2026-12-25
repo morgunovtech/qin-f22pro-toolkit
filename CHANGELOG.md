@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- `qt`: Back pressed twice in a row did nothing, and once it took a second.
+
 ## [2.1.1] — 2026-12-25
 
 ### Fixed
