@@ -7,11 +7,15 @@
 STATE=${QIN_STATE:-/data/adb/qin-start/state}
 SYS=${QIN_SYS:-/system/bin}   # am and settings: Termux has others under the same names
 
+# A record that is not a setting (1.5.0 could leave an empty one) gives nothing back, and must not pass for one.
+drop_junk() { [ ! -e "$STATE/rotation" ] || grep -q '^[01] ' "$STATE/rotation" || rm -f "$STATE/rotation"; }
+
 # On its side Termux loses the focus: arrows do not reach the menu. The setting found first is kept in a file, so
 # it comes back even when the menu was killed.
 upright() {
   mkdir -p "$STATE/open" || return 1
   [ -z "${QIN_OWNER:-}" ] || : > "$STATE/open/$QIN_OWNER"
+  drop_junk
   if [ ! -s "$STATE/rotation" ]; then
     r="$("$SYS/settings" get system accelerometer_rotation) $("$SYS/settings" get system user_rotation)"
     # Not a setting but a complaint: without something to go back to, nothing is changed.
@@ -34,10 +38,11 @@ as_was() {
     grep -q as-was "/proc/${p##*/}/cmdline" 2>/dev/null && return 0
     rm -f "$p"
   done
+  drop_junk
   [ -s "$STATE/rotation" ] || return 0
   read -r a u < "$STATE/rotation"
   case $u in [0-3]) "$SYS/settings" put system user_rotation "$u";; esac
-  case $a in [01]) "$SYS/settings" put system accelerometer_rotation "$a";; esac
+  "$SYS/settings" put system accelerometer_rotation "$a"
   # The record goes only when both settings are really back.
   [ "$("$SYS/settings" get system accelerometer_rotation)" = "$a" ] || return 1
   case $u in [0-3]) [ "$("$SYS/settings" get system user_rotation)" = "$u" ] || return 1;; esac

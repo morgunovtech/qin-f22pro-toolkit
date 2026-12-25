@@ -84,7 +84,10 @@ screen upright; screen upright; is "upright" "$(cat "$SETS/accelerometer_rotatio
 : > "$SETS/refuse"; screen as-was; is "as-was refused: said, and the record stays" "$? $(cat "$W/state/rotation")" "1 1 0"
 rm "$SETS/refuse"; echo '1 1' > "$W/state/rotation"; echo 'case "$*" in "put system user_rotation"*) exit;; esac' > "$W/half"
 sed -i.bak "1r $W/half" "$W/bin/settings"; screen as-was; is "as-was: one of two is not back, the record stays" "$? $(cat "$W/state/rotation")" "1 1 1"
-mv "$W/bin/settings.bak" "$W/bin/settings"; echo '1 0' > "$W/state/rotation"; screen as-was; is "as-was: the owner's setting is back" "$(cat "$SETS/accelerometer_rotation") $(ls "$W/state")" "1 open"
+mv "$W/bin/settings.bak" "$W/bin/settings"; echo ' ' > "$W/state/rotation"; echo 1 > "$SETS/accelerometer_rotation"
+screen as-was; is "as-was: an empty record is dropped" "$? $(ls "$W/state")" "0 open"
+echo ' ' > "$W/state/rotation"; screen upright; is "upright: an empty record is replaced" "$(cut -c1-2 "$W/state/rotation")" "1 "
+echo '1 0' > "$W/state/rotation"; screen as-was; is "as-was: the owner's setting is back" "$(cat "$SETS/accelerometer_rotation") $(ls "$W/state")" "1 open"
 
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"

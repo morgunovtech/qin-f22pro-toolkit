@@ -46,6 +46,8 @@ dns_now() { echo "$(setting private_dns_mode) $(setting private_dns_specifier)";
 dns_on() {
   was=$(dns_now)
   [ "$was" != "hostname $DNS" ] || { ok "Private DNS $DNS"; return; }
+  # Our server name is there already: a run that was cut off, the record is from before it. Otherwise the record is old.
+  case $was in *" $DNS") ;; *) adb shell rm -f $DNS_WAS </dev/null;; esac
   [ "$(adb shell "[ -s $DNS_WAS ] || echo '$was' > $DNS_WAS; [ -s $DNS_WAS ] && echo kept" </dev/null | tr -d '\r')" = kept ] || { bad "Private DNS: the previous setting was not kept, nothing changed"; return; }
   adb shell "settings put global private_dns_specifier $DNS; settings put global private_dns_mode hostname" </dev/null
   [ "$(dns_now)" = "hostname $DNS" ] && ok "Private DNS $DNS" || bad "Private DNS"
@@ -57,9 +59,9 @@ dns_back() {
   m=${was%% *}; h=${was#* }
   # These words go into the phone's shell: only what such a setting can hold.
   case $m$h in *[!A-Za-z0-9.-]*) bad "Private DNS: previous setting not understood: $was"; return 1;; esac
-  # Each half is ours or already the previous one: ours, or a return that was cut off. Anything else is the owner's.
+  # Ours, or a return that was cut off after its first half (the mode). Anything else is the owner's.
   case $now in
-    "hostname $DNS"|"$m $DNS"|"hostname $h"|"$was")
+    "hostname $DNS"|"$m $DNS"|"$was")
       for x in "mode $m" "specifier $h"; do
         if [ "${x#* }" = null ]; then adb shell settings delete global "private_dns_${x% *}" </dev/null >/dev/null; else adb shell settings put global "private_dns_${x% *}" "${x#* }" </dev/null; fi
       done
