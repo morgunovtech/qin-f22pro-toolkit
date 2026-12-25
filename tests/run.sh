@@ -55,6 +55,19 @@ EOF
 got=$(stub su 'shift; exec sh -c "$1"'; PATH=$W/bin:$PATH QIN_SYS=/bin QIN_SCREEN=/dev/null bash -c '. scripts/qin-root.sh; QIN_ROOT=; root_open; root "$0" "it'"'"'s  me"; echo " $?"' "$W/say.sh")
 is "root shell: words, output, exit code" "$got" "$(printf "one\ntwo it's  me 3")"
 
+# --- the rotation: kept once, given back, and the record stays when Android refuses
+cat > "$W/bin/settings" <<'EOF'
+#!/bin/sh
+f=$SETS/$3; [ "$1" = get ] && { cat "$f"; exit; }
+[ -e "$SETS/refuse" ] || echo "$4" > "$f"
+EOF
+chmod +x "$W/bin/settings"; stub dumpsys 'exit 0'; mkdir "$W/sets"; export SETS=$W/sets
+echo 1 > "$SETS/accelerometer_rotation"; echo 0 > "$SETS/user_rotation"
+screen() { QIN_STATE=$W/state QIN_SYS=$W/bin sh scripts/qin-screen.sh "$1"; }
+screen upright; screen upright; is "upright" "$(cat "$SETS/accelerometer_rotation")" 0
+: > "$SETS/refuse"; screen as-was; is "as-was refused: said, and the record stays" "$? $(cat "$W/state/rotation")" "1 1 0"
+rm "$SETS/refuse"; screen as-was; is "as-was: the owner's setting is back" "$(cat "$SETS/accelerometer_rotation") $(ls "$W/state")" "1 open"
+
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'

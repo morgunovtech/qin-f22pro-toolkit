@@ -5,7 +5,7 @@
 # holds scripts/ and config/ of this project.
 U=/data/data/com.termux/files
 KEEP=/data/data/com.termux/files/home/.config/qin-f22pro   # what was there before the first install
-FAIL=0; ROOTED=0; REFUSED=0; FRESH=0; TODO=(); ADDED=(); PACKAGES=''
+FAIL=0; ROOTED=0; REFUSED=0; FRESH=0; TODO=(); LIST=/data/local/tmp/qin-added   # what the installers added, one line each
 
 ok()   { printf '  ok    %s\n' "$*"; }
 bad()  { printf '  MISS  %s\n' "$*"; FAIL=$((FAIL+1)); }
@@ -19,6 +19,7 @@ trap 'rm -r "${TMP:?}"' EXIT
 # root, termux — run the commands on stdin on the phone, as root and as Termux. Magisk shows a notice for every `root`.
 root()   { adb shell su 2>&1 | tr -d '\r'; }
 termux() { adb shell run-as com.termux /system/bin/sh 2>&1 | tr -d '\r'; }
+has_termux() { [ "$(echo 'echo yes' | termux)" = yes ]; }
 in_termux() { [ "$(echo "[ -e $U/$1 ] && echo yes" | termux)" = yes ]; }
 
 preflight() {
@@ -71,7 +72,7 @@ EOF
   echo "  ...   $name $version: downloading"
   fetch "$url" "$sum" "$TMP/$p.apk" || return 1
   out=$(adb install "$TMP/$p.apk" </dev/null 2>&1)
-  if [ -n "$(version_of "$p")" ]; then ok "$name $version installed"; ADDED+=("$p")
+  if [ -n "$(version_of "$p")" ]; then ok "$name $version installed"; remember "$p"
   else bad "$name was not installed: $(printf '%s\n' "$out" | tail -1). If the phone shows a Play Protect window, the choice is yours; then run the installer again"; return 1; fi
 }
 apps() { while IFS=$'\t' read -r x _ <&3; do case $x in '#'*|'') ;; *) app "$x" "$1";; esac; done 3< "$1"; }
@@ -87,7 +88,7 @@ check_apps() {
 
 # ready_termux — Termux of the right build with its files unpacked.
 ready_termux() {
-  [ "$(echo 'echo yes' | termux)" = yes ] || { bad "Termux is not there, or it is not the build from GitHub (F-Droid's cannot be set up from a computer). Remove it yourself if nothing in it is needed, and run the installer again"; return 1; }
+  has_termux || { bad "Termux is not there, or it is not the build from GitHub (F-Droid's cannot be set up from a computer). Remove it yourself if nothing in it is needed, and run the installer again"; return 1; }
   if in_termux "${KEEP#"$U"/}/fresh"; then FRESH=1; fi
   if ! in_termux usr/bin/apt-get || in_termux usr-staging; then
     # The mark stays until the packages are in: a run that was cut off must not end in a half-upgraded Termux.
@@ -103,16 +104,16 @@ ready_termux() {
 # packages NAME... — Termux packages that are missing. A Termux that was used before is not upgraded.
 packages() {
   need=$(echo "export PATH=$U/usr/bin:/system/bin; for x in $*; do dpkg -s \$x 2>/dev/null | grep -q '^Status: install ok' || printf '%s ' \$x; done" | termux)
-  case $need in '') ok "Termux packages: $*"; return;; *[!a-z0-9\ -]*) bad "Termux packages: $need"; return 1;; esac
+  case $need in '') [ $FRESH = 0 ] || echo "rm -f $KEEP/fresh" | termux; ok "Termux packages: $*"; return;; *[!a-z0-9\ -]*) bad "Termux packages: $need"; return 1;; esac
   echo "  ...   Termux packages: $need"
-  up=''; [ $FRESH = 0 ] || up='apt-get -y -o Dpkg::Options::=--force-confnew full-upgrade &&'
+  up=''; [ $FRESH = 0 ] || up='apt-get -y -o Dpkg::Options::=--force-confold full-upgrade &&'
   out=$(termux <<EOF
 export PREFIX=$U/usr HOME=$U/home TMPDIR=$U/usr/tmp LANG=en_US.UTF-8 DEBIAN_FRONTEND=noninteractive PATH=$U/usr/bin:/system/bin
 cd \$HOME
-{ apt-get update && $up apt-get -y -o Dpkg::Options::=--force-confold install $need; } </dev/null && rm -f $KEEP/fresh && echo packages-ok
+{ dpkg --configure -a --force-confold && apt-get update && $up apt-get -y -o Dpkg::Options::=--force-confold install $need; } </dev/null && rm -f $KEEP/fresh && echo packages-ok
 EOF
 )
-  if [ "$(printf '%s\n' "$out" | tail -1)" = packages-ok ]; then ok "Termux packages installed: $need"; PACKAGES=$need
+  if [ "$(printf '%s\n' "$out" | tail -1)" = packages-ok ]; then ok "Termux packages installed: $need"; for x in $need; do remember "Termux: $x"; done
   else bad "Termux packages. On the phone, in Termux: pkg install $need ($(printf '%s\n' "$out" | tail -1))"; return 1; fi
 }
 
@@ -128,11 +129,10 @@ EOF
   [ "$got" = in-place ] || { bad "$2 did not reach Termux: $got"; return 1; }
 }
 
-# remember — what this run added, for the one who will uninstall it.
-remember() {
-  [ ${#ADDED[@]} -gt 0 ] || [ -n "$PACKAGES" ] || return 0
-  printf 'mkdir -p %s; echo "%s" >> %s/added\n' "$KEEP" "${ADDED[*]:-} ${PACKAGES:+(Termux: $PACKAGES)}" "$KEEP" | termux
-}
+# remember WHAT — added by us, for the one who will uninstall it. Written at once and outside Termux: a run may stop
+# at any step, and Termux itself may be gone by then.
+remember() { adb shell "grep -qxF '$1' $LIST 2>/dev/null || echo '$1' >> $LIST" </dev/null; }
+added() { adb shell "[ ! -s $LIST ] || cat $LIST" </dev/null | tr -d '\r' | sed 's/^/  note  added by the installers, still there: /'; }
 
 # to_boot FILE — puts it among the scripts Magisk runs at boot. Written aside, compared and only then moved in
 # place: nothing else may run as root at boot.
@@ -195,8 +195,11 @@ EOF
 
 # start_install ME — ME is the command of the project that wants the start screen: qt or games.
 start_install() {
+  if newer; then
+    [ "$(echo "[ -e $U/usr/bin/qin-start ] && grep -q '# qin-start\$' $U/home/.bashrc && echo yes" | termux)" = yes ] || { bad "the shared files on the phone are newer than this copy of the project: git pull, then run it again"; return 1; }
+    echo "mkdir -p $KEEP && : > $KEEP/start-$1" | termux; note "the start screen is newer on the phone, left as it is"; return 0
+  fi
   echo "mkdir -p $KEEP && : > $KEEP/start-$1" | termux
-  if newer; then note "the start screen is newer on the phone, left as it is"; return 0; fi
   put "$SHARED/scripts/qin-start" qin-start || return 1
   # The line in .bashrc is one line with a mark at its end, so it can be taken out again. It comes first, and
   # .hushlogin keeps the greeting of Termux away: nothing flashes by before the start screen.
@@ -229,7 +232,8 @@ EOF
 
 # base_remove ME OTHER — what the two projects share, unless the other one (its command in Termux) still needs it.
 base_remove() {
-  if [ "$(echo 'echo yes' | termux)" != yes ]; then T_THERE=0; else T_THERE=1; fi
+  added
+  if has_termux; then T_THERE=1; else T_THERE=0; fi
   if [ $T_THERE = 1 ]; then
     echo "rm -f $KEEP/start-$1" | termux
     if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"; return 0; fi
@@ -249,6 +253,7 @@ EOF
 )
     [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "the screen turns as before" || { bad "/data/adb/qin-start is still there: $got"; return 1; }
   fi
+  adb shell rm -f $LIST </dev/null
   [ $T_THERE = 1 ] || return 0
   got=$(termux <<EOF
 cd $U/home || exit 1
@@ -258,12 +263,10 @@ if [ -e $KEEP/termux.properties ] || [ -e $U/usr/bin/qin-root.sh ]; then
   [ ! -e \$P ] || sed -i -e :a -e '/^\n*\$/{\$d;N;ba' -e '}' \$P   # the empty lines before them
   [ ! -s $KEEP/termux.properties ] || cat $KEEP/termux.properties >> \$P
 fi
-[ ! -s $KEEP/added ] || sed 's/^/  note  added by the installers, still there: /' $KEEP/added
-rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/added $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
+rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
 EOF
 )
-  printf '%s\n' "$got" | sed '$d'
-  [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "Termux settings as before" || bad "Termux settings: $got"
+  [ "$got" = gone ] && ok "Termux settings as before" || bad "Termux settings: $got"
 }
 
 # start ME install|remove

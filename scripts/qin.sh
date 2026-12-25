@@ -30,7 +30,6 @@ install() {
   if ready_termux; then
     # shellcheck disable=SC2086
     packages $PACKAGES_QT
-    remember
     put scripts/qt qt && ok "tools: the command qt in Termux"
     if [ $START = 1 ]; then start qt install; termux_root; fi
     # Up to 1.5.0 the games menu took the place of its settings script from a file that is new now.
@@ -52,7 +51,7 @@ dns_on() {
 }
 
 dns_back() {
-  was=$(echo "cat $KEEP/dns 2>/dev/null" | termux)
+  was=''; ! has_termux || was=$(echo "cat $KEEP/dns 2>/dev/null" | termux)
   now="$(setting private_dns_mode) $(setting private_dns_specifier)"
   [ -n "$was" ] || { [ "$now" != "hostname $DNS" ] || note "Private DNS is $DNS and there is no record of what was before: Settings → Network → Private DNS"; return 0; }
   if [ "$now" = "hostname $DNS" ]; then

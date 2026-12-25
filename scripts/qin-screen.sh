@@ -37,7 +37,10 @@ as_was() {
   [ -s "$STATE/rotation" ] || return 0
   read -r a u < "$STATE/rotation"
   case $u in [0-3]) "$SYS/settings" put system user_rotation "$u";; esac
-  case $a in [01]) "$SYS/settings" put system accelerometer_rotation "$a";; esac
+  case $a in [01]) "$SYS/settings" put system accelerometer_rotation "$a"
+    # The record goes only when the setting is really back.
+    [ "$("$SYS/settings" get system accelerometer_rotation)" = "$a" ] || return 1;;
+  esac
   rm -f "$STATE/rotation"
 }
 
