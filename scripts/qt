@@ -198,7 +198,8 @@ hash_file() {
 b64() {
   m=$(ask "$S_B64_MODE") || return $BACK
   s=$(ask "$S_B64_TEXT") || return $BACK
-  if [ "$m" = 2 ]; then printf '%s' "$s" | base64 -d; echo; else printf '%s' "$s" | base64; fi
+  # A short press of 2 on the T9 keyboard is a letter, as in the menu below.
+  case $m in 2|[aA]*|а*|А*) printf '%s' "$s" | base64 -d; echo;; *) printf '%s' "$s" | base64;; esac
   echo "hex:"; printf '%s' "$s" | od -An -tx1 | tr -s ' '
 }
 
