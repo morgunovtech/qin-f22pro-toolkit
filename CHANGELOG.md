@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- A games menu on the phone: `qin.sh menu install`, then `games` in Termux or an
+  icon. Pick a game, Classic or Neoclassic, and play, with no computer. It also
+  makes copies of saved games and brings them back.
+
+### Changed
+- The settings of J2ME games are decided in one script, `scripts/j2me-set.sh`, for
+  the menu and for `qin.sh games`. It runs on the phone, so `qin.sh games` now needs
+  root, and `jq` and `unzip` in Termux.
+
+### Fixed
+- `saves restore`: saves left by a restore that was cut off are kept and named
+  instead of being deleted, and it stops at the first game that fails.
+
 ## [1.4.0] — 2026-12-24
 
 ### Added
