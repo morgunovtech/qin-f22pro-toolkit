@@ -180,7 +180,7 @@ one() {
   [ $APPLY = 1 ] || { echo "  would $g: $size ($why): $changed"; return; }
   [ -z "$old" ] || keep "$g" "$old" || { bad "$g — old settings not saved, left as is"; return; }
   # Written aside and moved in place: the emulator never meets half a file.
-  if { [ -d "$c" ] || { mkdir -p "$c" && mine "$c"; }; } && cp "$T/new" "$c/.new" && cmp -s "$T/new" "$c/.new" && mine "$c/.new" && mv "$c/.new" "$c/config.json"
+  if { [ -d "$F/configs" ] || { mkdir "$F/configs" && mine "$F/configs"; }; } && { [ -d "$c" ] || { mkdir "$c" && mine "$c"; }; } && cp "$T/new" "$c/.new" && cmp -s "$T/new" "$c/.new" && mine "$c/.new" && mv "$c/.new" "$c/config.json"
   then ok "$g: $size ($why): $changed"; else rm -f "$c/.new"; [ -n "$old" ] || rmdir "$c" 2>/dev/null; bad "$g — not written"; fi
 }
 
@@ -210,7 +210,7 @@ play() {
     asis) case $g in */*|.|..) die "not the name of a game: $g";; esac; [ -r "$F/converted/$g/res.jar" ] || die "no such game: $g";;
     neo|classic)
       ready
-      [ "$MODE" != neo ] || filters || bad "picture filters — not copied"
+      [ "$MODE" != neo ] || filters || { bad "picture filters — not copied"; return 3; }
       one "$g"; [ "$FAIL" = 0 ] || return 3;;
     *) die "play neo|classic|asis GAME";;
   esac

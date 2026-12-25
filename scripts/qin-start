@@ -6,6 +6,11 @@
 . "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SET, SYS, root
 WAIT=${QIN_START_WAIT:-300}   # nobody pressed anything: leave for Android, and the screen may turn again
 export LANG=${LANG:-en_US.UTF-8}
+# This runs before the rest of ~/.bashrc, where README tells to set the language.
+if [ -z "$QT_LANG" ]; then
+  QT_LANG=$(sed -n "s/^ *export QT_LANG=[\"']\{0,1\}\([a-z]*\).*/\1/p" ~/.bashrc 2>/dev/null | tail -1)
+  [ -z "$QT_LANG" ] || export QT_LANG
+fi
 
 ITEMS=('Games' 'Tools' 'Plain Android' 'Command line'); HINT='A digit, or arrows and OK'
 case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
@@ -17,6 +22,11 @@ esac
 home() {
   root -c "$SYS/am start -a android.intent.action.MAIN -c android.intent.category.HOME" >/dev/null ||
     am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1
+}
+# leave — nobody pressed anything. Whoever went on to another app stays there.
+leave() {
+  ! root -c "$SYS/dumpsys window | grep -q 'mCurrentFocus.* com.termux/'" || home
+  exit 0
 }
 trap 'printf "\033[?25h"' EXIT; trap 'exit 0' HUP TERM INT
 
@@ -32,7 +42,7 @@ draw() {
 
 # choose — sets `at`. The phone's T9 keyboard turns a short press of a digit into the first letter on that key.
 choose() {
-  local k rest size='' left=$WAIT
+  local k rest left=$WAIT
   while :; do
     # The terminal changes its size a moment after the screen turns or the keyboard goes: draw again then.
     [ "$size" = "$(stty size)" ] || { size=$(stty size); clear; draw; }
@@ -50,14 +60,17 @@ choose() {
   done
 }
 
-at=0
+at=0; size=''
 root_open
-root "$SET" upright >/dev/null
 while :; do
-  choose || { home; exit 0; }
+  # Every time: another Termux session that closed has let the screen turn again.
+  root "$SET" upright >/dev/null
+  choose || leave
   # The list stays on the screen until the next thing is drawn: no black screen in between.
   case $at in
-    0) QIN_START=1 games; [ $? != 10 ] || exit 0; draw;;   # 10: a game is on the screen
+    0) QIN_START=1 games
+      case $? in 10) exit 0;; 11) leave;; esac   # 10: a game is on the screen; 11: nobody pressed anything
+      draw;;
     1) # T9 sends the letter once more when its time for another press is over; qt must not take it for an answer.
       while IFS= read -rsn1 -t 0.9 _; do :; done
       root "$SET" no-keyboard >/dev/null; clear; printf '\033[?25h'; qt; clear; draw;;

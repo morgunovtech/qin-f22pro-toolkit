@@ -44,7 +44,15 @@ esac
 say() { local f=$1; shift; printf -- "$f" "$@"; }
 # --no-collapse and --cr-wrap keep the text as it is; a backslash in a name stays a backslash.
 # Left alone for five minutes it closes, and the phone turns its screen again.
-box() { dialog --timeout 300 --no-shadow --no-collapse --cr-wrap "$@"; }
+# dialog ends with 5 then; often this runs inside $(...), so the menu itself is told by a signal.
+IDLE=0; [ -z "$QIN_START" ] || IDLE=11
+trap 'clear; exit "$IDLE"' USR1
+box() {
+  local rc
+  DIALOG_TIMEOUT=5 dialog --timeout "${QIN_START_WAIT:-300}" --no-shadow --no-collapse --cr-wrap "$@"; rc=$?
+  [ $rc != 5 ] || kill -USR1 $$
+  return $rc
+}
 tell() { box --msgbox "$1" 0 0; }
 sure() { box --yes-label "$S_YES" --no-label "$S_NO" "${@:2}" --yesno "$1" 0 0; }
 # pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Arrows and OK are enough: leaving is a line of its own.
@@ -61,10 +69,10 @@ remember() {
 
 # launch FOLDER NAME — asks for the mode, starts the game and ends the menu; comes back when it was not started.
 launch() {
-  local m out rc open=$OPEN
+  local m out rc
   m=$(pick "$2" "$(last_mode "$1")" classic "$S_CLASSIC" neo "$S_NEO" back "$S_BACK") || return
   [ "$m" != back ] || return
-  [ "$open" != yes ] || sure "$(say "$S_CLOSE" "$2")" || return
+  [ "$(root "$SET" open)" != yes ] || sure "$(say "$S_CLOSE" "$2")" || return
   remember "$m" "$1"
   box --infobox "$(say "$S_START" "$2")" 0 0
   out=$(root "$SET" play "$m" "$1"); rc=$?
@@ -115,7 +123,6 @@ saves() {
 root_open
 [ "$(root -c 'echo yes')" = yes ] || { tell "$S_ROOT"; exit 0; }
 [ "$(root -c "[ -f '$SET' ] && echo yes")" = yes ] || { tell "$S_NOSET"; exit 0; }
-root "$SET" upright >/dev/null
 while :; do
   folders=(); names=(); items=(); top=(); first=''; prev=$(last_game)
   while IFS=$TAB read -r g n; do
@@ -123,7 +130,7 @@ while :; do
     items+=("${#folders[@]}" "$n"); [ "$g" != "$prev" ] || first=${#folders[@]}
     folders+=("$g"); names+=("$n")
   done < <(root "$SET" list)
-  root "$SET" no-keyboard >/dev/null
+  root "$SET" upright >/dev/null   # every time: another Termux session that closed has let the screen turn again
   [ ${#folders[@]} -gt 0 ] || { tell "$S_NONE"; exit 0; }
   OPEN=$(root "$SET" open)
   [ "$OPEN" != yes ] || top+=(open "$S_BACK_TO")

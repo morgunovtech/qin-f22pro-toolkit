@@ -214,6 +214,7 @@ menu() {
   for x in j2me-menu qin-root.sh; do adb push scripts/$x /data/local/tmp/$x >/dev/null 2>&1 </dev/null; done
   want=$(shasum -a 256 scripts/qin-root.sh scripts/j2me-menu | cut -d' ' -f1)
   got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+umask 022
 cp /data/local/tmp/qin-root.sh $U/usr/bin/qin-root.new && mv $U/usr/bin/qin-root.new $U/usr/bin/qin-root.sh
 cp /data/local/tmp/j2me-menu $U/usr/bin/games.new && chmod 755 $U/usr/bin/games.new && mv $U/usr/bin/games.new $U/usr/bin/games
 mkdir -p $U/home/.shortcuts && chmod 700 $U/home/.shortcuts
@@ -258,9 +259,10 @@ start() {
       # The line in .bashrc is one line with a mark at its end, so it can be taken out again. It comes first, and
       # .hushlogin keeps the greeting of Termux away: nothing flashes by before the start screen.
       got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+umask 022
 for x in qin-start qt; do cp /data/local/tmp/\$x $U/usr/bin/\$x.new && chmod 755 $U/usr/bin/\$x.new && mv $U/usr/bin/\$x.new $U/usr/bin/\$x; done
-cd $U/home && { printf '%s\n' '[ -n "\$QIN_STARTED\$SSH_CONNECTION" ] || [ ! -t 0 ] || ! command -v qin-start >/dev/null || { export QIN_STARTED=1; qin-start && exit; } # qin-start'; grep -v '# qin-start\$' .bashrc 2>/dev/null; } > .bashrc.new && cat .bashrc.new > .bashrc; rm -f .bashrc.new
-[ -e .hushlogin ] || : > .hushlogin
+cd $U/home && { printf '%s\n' '[ -n "\$QIN_STARTED\$SSH_CONNECTION" ] || [ ! -t 0 ] || ! command -v qin-start >/dev/null || { export QIN_STARTED=1; qin-start && exit; } # qin-start'; [ ! -s .bashrc ] || grep -v '# qin-start\$' .bashrc || [ \$? = 1 ]; } > .bashrc.new && cat .bashrc.new > .bashrc; rm -f .bashrc.new
+[ -e .hushlogin ] || echo qin-start > .hushlogin
 grep -c '# qin-start\$' $U/home/.bashrc
 sha256sum $U/usr/bin/qin-start $U/usr/bin/qt | cut -d' ' -f1
 EOF
@@ -274,7 +276,7 @@ $want" ] && ok "Termux opens with the start screen" || { bad "start screen — n
       got=$(printf 'rm -f %s && [ ! -e %s ] && echo gone\n' "$B" "$B" | root)
       [ "$got" = gone ] && ok "Termux no longer opens after a reboot" || bad "still opens after a reboot: $got"
       got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
-sed -i '/# qin-start\$/d' $U/home/.bashrc; rm -f $U/usr/bin/qin-start; [ -s $U/home/.hushlogin ] || rm -f $U/home/.hushlogin
+sed -i '/# qin-start\$/d' $U/home/.bashrc; rm -f $U/usr/bin/qin-start; ! grep -qx qin-start $U/home/.hushlogin 2>/dev/null || rm -f $U/home/.hushlogin
 grep -q '# qin-start\$' $U/home/.bashrc || echo gone
 EOF
 )
