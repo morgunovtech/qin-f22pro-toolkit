@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-25
+
+### Changed
+- The two rows of on-screen keys (ESC, CTRL, arrows) under the Termux terminal are gone:
+  the phone has real keys, and the menus get the room. Rows you had set up yourself come
+  back with `./uninstall.sh`; how to have them back without it is in the README.
+- Bigger letters in Termux: 32 instead of 22 on this screen. A size you chose yourself stays.
+- The Back key leads one step back in a menu. It used to close Termux and leave you on
+  Android's home screen.
+
+### Fixed
+- `qt` did not know a digit when the T9 keyboard sent its letter twice ("no menu item ww").
+
 ## [2.0.0] — 2026-12-25
 
 ### Added

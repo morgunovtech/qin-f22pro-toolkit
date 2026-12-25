@@ -10,7 +10,7 @@ T=5   # seconds per network request
 # ---- Every word the user sees. English first; the Russian block below overrides it name by
 # ---- name, so a string missing there shows in English. %s is where a value goes.
 S_MENU='  Qin quick tools
-  1  Network: gateway, internet, DNS
+  1  Network: internet, DNS
   2  DNS lookup
   3  Check a website (HTTP)
   4  Route (traceroute)
@@ -64,11 +64,11 @@ S_SSH_ASK='Host:'
 case "${QT_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in ru*) L=ru;; *) L=en;; esac
 if [ "$L" = ru ]; then
 S_MENU='  Qin quick tools
-  1  Сеть: адрес, шлюз, интернет, DNS
+  1  Сеть: шлюз, интернет, DNS
   2  DNS-запрос имени
   3  Проверить сайт (HTTP)
   4  Маршрут (traceroute)
-  5  Сканировать сеть (кто в сети, порты)
+  5  Кто в сети, порты
   6  Хеш файла (SHA-256)
   7  Base64 / hex
   8  JSON красиво
@@ -116,8 +116,25 @@ S_SSH_NONE='  (нет — добавьте запись Host в ~/.ssh/config)'
 S_SSH_ASK='Хост:'
 fi
 
-ask() { printf '%s ' "$1" >&2; read -r REPLY; printf '%s' "$REPLY"; }
-pause() { printf '\n%s ' "$S_PAUSE"; read -r _; }
+# line — reads an answer into REPLY, key by key. The phone's Back comes as Escape: it is an empty answer, one step back.
+# An arrow begins with the same byte: it is passed over.
+if [ -t 0 ]; then TTY=$(stty -g); trap 'stty "$TTY"' EXIT; else TTY=''; fi
+line() {
+  local k rest
+  [ -n "$TTY" ] || { IFS= read -r REPLY; return; }
+  REPLY=''; stty -echo -icanon
+  while IFS= read -rsn1 k; do
+    case $k in
+      '') break;;
+      $'\033') rest=''; IFS= read -rsn2 -t 1 rest; [ -n "$rest" ] || { REPLY=''; break; };;
+      $'\177'|$'\b') [ -z "$REPLY" ] || { REPLY=${REPLY%?}; printf '\b \b' >&2; };;
+      *) REPLY+=$k; printf '%s' "$k" >&2;;
+    esac
+  done
+  stty "$TTY"; echo >&2
+}
+ask() { printf '%s ' "$1" >&2; line; printf '%s' "$REPLY"; }
+pause() { printf '\n%s ' "$S_PAUSE"; line; }
 # say FORMAT [VALUE...] — a string from the table above with its values, then a newline.
 # The format is always one of the S_ strings, never user input.
 # shellcheck disable=SC2059
@@ -205,10 +222,11 @@ while true; do
   clear
   printf '%s\n' "$S_MENU"
   k=$(ask ">")
-  # The phone's T9 keyboard turns a short press of a digit into the first letter on that key, English or Russian.
+  # The phone's T9 keyboard turns a short press of a digit into the first letter on that key, English or Russian,
+  # and may send it twice. Russian letters stand outside the brackets: there they need a UTF-8 locale.
   case "$k" in
-    1|[,.]*) net_status;; 2|[aAаА]) dns_lookup;; 3|[dDдД]) http_check;; 4|[gGиИ]) trace;;
-    5|[jJмМ]) net_scan;; 6|[mMрР]) hash_file;; 7|[pPфФ]) b64;; 8|[tTшШ]) json_fmt;; 9|[wWьЬ]) device;;
+    1|[,.]*) net_status;; 2|[aA]*|а*|А*) dns_lookup;; 3|[dD]*|д*|Д*) http_check;; 4|[gG]*|и*|И*) trace;;
+    5|[jJ]*|м*|М*) net_scan;; 6|[mM]*|р*|Р*) hash_file;; 7|[pP]*|ф*|Ф*) b64;; 8|[tT]*|ш*|Ш*) json_fmt;; 9|[wW]*|ь*|Ь*) device;;
     s|S) ssh_host;;
     0|q|"") exit 0;;
     *) say "$S_BADKEY" "$k";;

@@ -179,12 +179,16 @@ newer() {
   [ "$there" -gt "$ours" ]
 }
 
-# base_install — root for the menus, the upright screen, two settings of Termux. The previous values are kept.
+# lines_of KEY [-v] — the lines of one setting of Termux, with those it goes on to after a backslash; -v: all the others.
+lines_of() { awk -v k="$1" -v v="${2:-}" '{ if (!more) c = ($0 ~ ("^[ \t]*" k "[ \t]*[=:]")); more = (c || $0 !~ /^[ \t]*#/) && /\\\r?$/; if (c == !v) print }'; }
+
+# base_install — root for the menus, the upright screen, four settings of Termux. The previous values are kept.
 base_install() {
   if newer; then note "the shared part of the menus is newer on the phone, left as it is"; return 0; fi
   got=$(termux <<EOF
 cd $U/home && mkdir -p .termux $KEEP || exit 1
-P=.termux/termux.properties; K='^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *='
+P=.termux/termux.properties; [ ! -L \$P ] || P=\$(readlink -f \$P)   # sed -i would put a file in place of a link
+K='^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *='
 if [ ! -e $KEEP/termux.properties ]; then
   # The first releases kept no record: what they had set themselves is not a previous value.
   if [ -e $U/usr/bin/games ] || [ -e $U/usr/bin/qin-start ]; then : ; else grep -E "\$K" \$P 2>/dev/null; fi > $KEEP/termux.properties
@@ -194,10 +198,26 @@ fi
 for k in hide-soft-keyboard-on-startup disable-terminal-session-change-toast; do
   grep -q "^ *\$k *= *true" \$P 2>/dev/null || { [ ! -e \$P ] || sed -i "/^ *\$k *=/d" \$P; printf '\n%s = true\n' \$k >> \$P; }
 done
+# Back is Escape: it leads one step back in a menu. Otherwise it closes Termux, and the owner is on Android's home screen.
+# Set once, as the rows of keys below.
+if [ ! -e $KEEP/back-key ]; then
+  grep '^ *back-key *=' \$P > $KEEP/back-key.new
+  sed -i '/^ *back-key *=/d' \$P && printf '\nback-key = escape\n' >> \$P && mv $KEEP/back-key.new $KEEP/back-key || exit 1
+fi
+# The rows of keys under the terminal: the phone has real ones. Set once: whoever brings them back later keeps them.
+if [ ! -e $KEEP/extra-keys ]; then
+  $(declare -f lines_of)
+  # Written beside it and put in its place whole, with its rights.
+  cp -p \$P \$P.new || exit 1
+  lines_of extra-keys < \$P > $KEEP/extra-keys.new && { lines_of extra-keys -v < \$P && printf '\nextra-keys = []\n'; } > \$P.new || { rm -f \$P.new; exit 1; }
+  mv $KEEP/extra-keys.new $KEEP/extra-keys && mv \$P.new \$P || { rm -f $KEEP/extra-keys; exit 1; }
+fi
 echo set
 EOF
 )
   [ "$got" = set ] || { bad "Termux settings: $got"; return 1; }
+  font on || return 1
+  reload
   put "$SHARED/scripts/qin-root.sh" qin-root.sh || return 1
   # A start screen that is there goes with these files, whoever put it.
   ! in_termux usr/bin/qin-start || put "$SHARED/scripts/qin-start" qin-start || return 1
@@ -213,6 +233,33 @@ echo in-place
 EOF
 )
   [ "$(printf '%s\n' "$got" | tail -1)" = in-place ] && ok "shared part of the menus" || { bad "shared part of the menus: $got"; return 1; }
+}
+
+# reload — a Termux that is open reads its settings again.
+reload() { adb shell am broadcast -a com.termux.app.reload_style com.termux </dev/null >/dev/null 2>&1; }
+
+# font on|off — bigger letters in Termux, unless the owner has chosen a size. Termux keeps the size in its memory and
+# writes it over the file, so it is closed first.
+FONT=32
+PREFS=${U%/files}/shared_prefs/com.termux_preferences.xml
+font() {
+  got=$(termux <<EOF
+if [ $1 = on ]; then [ -e $KEEP/font-size ] || grep -q 'name="fontsize"' $PREFS 2>/dev/null || echo change
+elif [ -e $KEEP/font-size ]; then if grep -q '"fontsize">$FONT<' $PREFS 2>/dev/null; then echo change; else rm $KEEP/font-size; fi; fi
+EOF
+)
+  [ "$got" = change ] || return 0
+  adb shell am force-stop com.termux </dev/null
+  got=$(termux <<EOF
+mkdir -p ${PREFS%/*} $KEEP || exit 1
+if [ $1 = off ]; then sed -i '/"fontsize">$FONT</d' $PREFS && rm $KEEP/font-size && echo changed; exit; fi
+grep -q '</map>' $PREFS 2>/dev/null || printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '</map>' > $PREFS
+sed -i 's|</map>|<string name="fontsize">$FONT</string>\\
+</map>|' $PREFS && : > $KEEP/font-size && echo changed
+EOF
+)
+  [ "$got" = changed ] || { bad "the size of letters in Termux: $got"; return 1; }
+  if [ "$1" = on ]; then ok "bigger letters in Termux (it was closed for this; open it again)"; fi
 }
 
 # start_install ME — ME is the command of the project that wants the start screen: qt or games.
@@ -252,15 +299,20 @@ EOF
   [ "$got" = gone ] && ok "Termux opens with the command line" || bad "the start screen is still in Termux: $got"
 }
 
+# The other project may be a release that knows nothing of the rows of keys, and would leave them off.
+rows_note() { ! in_termux "${KEEP#"$U"/}/extra-keys" || note "the on-screen keys stay off with it; to have them back, delete 'extra-keys = []' in ~/.termux/termux.properties (your own rows: ~/.config/qin-f22pro/extra-keys)"; }
+
 # base_remove ME OTHER — what the two projects share, unless the other one (its command in Termux) still needs it.
 base_remove() {
   added
   if has_termux; then T_THERE=1; else T_THERE=0; fi
   if [ $T_THERE = 1 ]; then
     echo "rm -f $KEEP/start-$1" | termux
-    if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"; return 0; fi
+    if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"; rows_note; return 0; fi
+    # This copy does not know what a newer release has set up, so it could not put all of it back.
+    if newer; then bad "the shared files on the phone are newer than this copy of the project: git pull, then run it again"; return 1; fi
     # Only the menu of games reads the shared files; qt does not.
-    if [ "$2" = games ] && in_termux usr/bin/games; then start_remove; return; fi
+    if [ "$2" = games ] && in_termux usr/bin/games; then start_remove; rows_note; return; fi
     start_remove
   fi
   if [ $ROOTED = 1 ]; then
@@ -277,19 +329,33 @@ EOF
   fi
   adb shell rm -f $LIST </dev/null
   [ $T_THERE = 1 ] || return 0
+  font off || return 1
   got=$(termux <<EOF
 cd $U/home || exit 1
-P=.termux/termux.properties
+P=.termux/termux.properties; [ ! -L \$P ] || P=\$(readlink -f \$P)
+# Only our own line goes. The rows from before come back, unless somebody has set others since.
+if [ -e $KEEP/extra-keys ]; then
+  [ -e \$P ] || : > \$P
+  $(declare -f lines_of)
+  cp -p \$P \$P.new || exit 1
+  sed '/^extra-keys = \[\]\$/d' \$P > \$P.new || exit 1
+  lines_of extra-keys < \$P.new | grep -q . || { echo; cat $KEEP/extra-keys; } >> \$P.new || exit 1   # the last line may have no end
+  mv \$P.new \$P || exit 1
+fi
+if [ -e $KEEP/back-key ] && [ -e \$P ]; then
+  sed -i '/^back-key = escape\$/d' \$P || exit 1
+  grep -q '^ *back-key *=' \$P || { echo; cat $KEEP/back-key; } >> \$P || exit 1
+fi
 if [ -e $KEEP/termux.properties ] || [ -e $U/usr/bin/qin-root.sh ]; then
   # The record goes only after everything is back: a run that failed can be repeated.
   [ ! -e \$P ] || sed -E -i '/^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *=/d' \$P || exit 1
   [ ! -e \$P ] || sed -i -e :a -e '/^\n*\$/{\$d;N;ba' -e '}' \$P || exit 1   # the empty lines before them
   [ ! -s $KEEP/termux.properties ] || cat $KEEP/termux.properties >> \$P || exit 1
 fi
-rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
+rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/extra-keys $KEEP/back-key $KEEP/back-key.new $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
 EOF
 )
-  [ "$got" = gone ] && ok "Termux settings as before" || bad "Termux settings: $got"
+  [ "$got" = gone ] && { reload; ok "Termux settings as before"; } || bad "Termux settings: $got"
 }
 
 # start ME install|remove
