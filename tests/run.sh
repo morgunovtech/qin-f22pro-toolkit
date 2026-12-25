@@ -105,6 +105,12 @@ rm "$P"; base base_install; is "keys: no settings before" "$(grep -c '^extra-key
 echo "extra-keys = [['UP']]" > "$P"; base base_install; is "keys: brought back by the owner, they stay" "$(grep '^extra' "$P")" "extra-keys = [['UP']]"
 base 'base_remove qt games'; is "keys: and stay after an uninstall" "$(cat "$P")" "extra-keys = [['UP']]"
 
+mine > "$P"; base base_install; grep -v '^extra-keys = \[\]$' "$P" > "$W/p"; cp "$W/p" "$P"; base 'base_remove qt games'
+is "keys: our line was deleted by hand, the owner's rows are back" "$(grep . "$P" | sort)" "$(mine | sort)"
+mine > "$P"; base base_install; echo "extra-keys = [['UP']]" >> "$P"; base 'base_remove qt games'
+is "keys: rows added under our line stay, alone" "$(grep '^extra-keys = ' "$P")" "extra-keys = [['UP']]"
+base base_install; echo QIN_SHARED=99 > "$W/u/usr/bin/qin-root.sh"; cp "$P" "$W/p"; base 'base_remove qt games || true'
+is "an older copy does not take off what a newer one set up" "$(grep -c 'MISS.*newer' "$W/out") $(cmp "$W/p" "$P" && echo same)" "1 same"; rm "$W/u/usr/bin/qin-root.sh"; base 'base_remove qt games'
 mine > "$P"; stub awk 'exit 1'; base 'base_install || true'; is "keys: settings that cannot be read are not touched" "$(grep -c MISS "$W/out") $(head -5 "$P")" "1 $(mine)"; rm "$W/bin/awk"
 # qin.sh reads qin-host.sh: a function of the same name would take the place of the one there
 names() { grep -oE '^[a-z_]+\(\)' "$1" | sort -u; }

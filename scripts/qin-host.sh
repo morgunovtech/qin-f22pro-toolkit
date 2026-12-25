@@ -273,6 +273,8 @@ base_remove() {
   if [ $T_THERE = 1 ]; then
     echo "rm -f $KEEP/start-$1" | termux
     if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"; return 0; fi
+    # This copy does not know what a newer release has set up, so it could not put all of it back.
+    if newer; then bad "the shared files on the phone are newer than this copy of the project: git pull, then run it again"; return 1; fi
     # Only the menu of games reads the shared files; qt does not.
     if [ "$2" = games ] && in_termux usr/bin/games; then start_remove; return; fi
     start_remove
@@ -294,10 +296,13 @@ EOF
   got=$(termux <<EOF
 cd $U/home || exit 1
 P=.termux/termux.properties
-# Only our own line goes: rows of keys that somebody has set since stay.
-if [ -e $KEEP/extra-keys ] && [ -e \$P ] && grep -q '^ *extra-keys *= *\[\] *\$' \$P; then
+# Only our own line goes. The rows from before come back, unless somebody has set others since.
+if [ -e $KEEP/extra-keys ]; then
+  [ -e \$P ] || : > \$P
   $(declare -f lines_of)
-  { lines_of extra-keys -v < \$P && cat $KEEP/extra-keys; } > \$P.new && cat \$P.new > \$P || exit 1
+  sed '/^extra-keys = \[\]\$/d' \$P > \$P.new || exit 1
+  lines_of extra-keys < \$P.new | grep -q . || cat $KEEP/extra-keys >> \$P.new || exit 1
+  cat \$P.new > \$P || exit 1
   rm -f \$P.new
 fi
 if [ -e $KEEP/termux.properties ] || [ -e $U/usr/bin/qin-root.sh ]; then
