@@ -30,7 +30,8 @@ update your own records.
 | AirGuard | 3.1.4 (vc 70) | `de.seemoo.at_tracking_detection` | [F-Droid](https://f-droid.org/packages/de.seemoo.at_tracking_detection/) · [github.com/seemoo-lab/AirGuard](https://github.com/seemoo-lab/AirGuard) | GPL-3.0 | `857369a0e4cb1c0f840a66fa5ff920af05a6d096c1fdb94272051e986fbe10ea` |
 | BLE Radar | 0.32.1-beta (vc 1708536381) | `f.cking.software` | [F-Droid](https://f-droid.org/packages/f.cking.software/) | GPL-3.0 | `6a5b554983b3a10394ff772b3b5d370ddadb869d7230b89393ce749239db288d` |
 
-Termux:Widget is only for the icon of the games menu. It must come from the same
+Termux:Widget is optional: only for an icon of the games menu, and the start screen
+does without it (README, "The start screen"). It must come from the same
 place as Termux (both from GitHub, or both from F-Droid): with another signing key
 it does not install. Google Play Protect may stop it as made for an older Android;
 whether to install it anyway is your decision.

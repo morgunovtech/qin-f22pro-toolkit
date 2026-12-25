@@ -7,6 +7,7 @@
 #   qin.sh games [--apply]    set up J2ME Loader for each game: size, full screen, speed (dry-run unless --apply)
 #   qin.sh games --neo [--apply]       the same plus a picture filter; --classic takes it off
 #   qin.sh menu install       the games menu on the phone itself: no computer needed (root, Termux)
+#   qin.sh start install      the start screen: Termux opens after a reboot with games, tools or Android; start remove
 #   qin.sh bench [seconds]    frames per second and processor load of the J2ME game on screen now
 #   qin.sh saves install      put automatic copies of game saves on the phone (root); they go to Documents/j2me-saves
 #   qin.sh saves [now]        list the copies, or make one now
@@ -72,9 +73,10 @@ check() {
   adb shell run-as com.termux /system/bin/sh -c "'[ -x /data/data/com.termux/files/usr/bin/qt ]'" && ok "qt installed" || bad "qt missing"
   echo "== games menu"
   adb shell run-as com.termux /system/bin/sh -c "'[ -x /data/data/com.termux/files/usr/bin/games ]'" && ok "games menu installed" || echo "  note  no games menu (qin.sh menu install)"
+  adb shell run-as com.termux /system/bin/sh -c "'[ -x /data/data/com.termux/files/usr/bin/qin-start ]'" && ok "start screen installed" || echo "  note  no start screen (qin.sh start install)"
   echo "== home screen"
-  n=$(adb shell su -c "'grep -c simple_usb_terminal /data/data/com.android.launcher3/databases/launcher_4_by_4.db'" 2>/dev/null | tr -d '\r')
-  [ "${n:-0}" -ge 1 ] 2>/dev/null && ok "tools on home screen" || echo "  ?     home layout not readable (phone locked?)"
+  n=$(adb shell su -c "'grep -c com.termux /data/data/com.android.launcher3/databases/launcher_4_by_4.db'" 2>/dev/null | tr -d '\r')
+  [ "${n:-0}" -ge 1 ] 2>/dev/null && ok "Termux on the home screen" || echo "  ?     home layout not readable (phone locked?)"
   echo "== result: $FAIL missing"
 }
 
@@ -209,21 +211,76 @@ menu() {
   send_set $D.new || return
   got=$(printf 'mkdir -p %s && rm -rf %s/scripts %s/config && mv %s.new/scripts %s.new/config %s/ && rmdir %s.new && echo moved\n' $D $D $D $D $D $D $D | root)
   [ "$got" = moved ] && ok "settings script" || { bad "settings script: $got"; return; }
-  adb push scripts/j2me-menu /data/local/tmp/j2me-menu >/dev/null 2>&1 </dev/null
-  want=$(shasum -a 256 scripts/j2me-menu | cut -d' ' -f1)
+  for x in j2me-menu qin-root.sh; do adb push scripts/$x /data/local/tmp/$x >/dev/null 2>&1 </dev/null; done
+  want=$(shasum -a 256 scripts/qin-root.sh scripts/j2me-menu | cut -d' ' -f1)
   got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+cp /data/local/tmp/qin-root.sh $U/usr/bin/qin-root.new && mv $U/usr/bin/qin-root.new $U/usr/bin/qin-root.sh
 cp /data/local/tmp/j2me-menu $U/usr/bin/games.new && chmod 755 $U/usr/bin/games.new && mv $U/usr/bin/games.new $U/usr/bin/games
 mkdir -p $U/home/.shortcuts && chmod 700 $U/home/.shortcuts
 printf '#!%s/usr/bin/bash\nexec games\n' $U > $U/home/.shortcuts/$ICON && chmod 700 $U/home/.shortcuts/$ICON
 mkdir -p $U/home/.termux
 grep -q '^ *hide-soft-keyboard-on-startup' $U/home/.termux/termux.properties 2>/dev/null || printf '\nhide-soft-keyboard-on-startup = true\n' >> $U/home/.termux/termux.properties
-sha256sum $U/usr/bin/games | cut -d' ' -f1
+grep -q '^ *disable-terminal-session-change-toast' $U/home/.termux/termux.properties || printf 'disable-terminal-session-change-toast = true\n' >> $U/home/.termux/termux.properties
+sha256sum $U/usr/bin/qin-root.sh $U/usr/bin/games | cut -d' ' -f1
 EOF
 )
-  adb shell rm -f /data/local/tmp/j2me-menu </dev/null
+  adb shell rm -f /data/local/tmp/j2me-menu /data/local/tmp/qin-root.sh </dev/null
   [ "$got" = "$want" ] && ok "menu: the command games in Termux" || { bad "menu — not installed: $got"; return; }
   adb shell pm path com.termux.widget </dev/null >/dev/null 2>&1 && ok "Termux:Widget: hold the home screen, Widgets, Termux shortcut, $ICON" ||
     echo "  manual the icon needs Termux:Widget (docs/APPS.md)"
+}
+
+# to_boot FILE — puts it among the scripts Magisk runs at boot. Written aside, compared and only then moved in
+# place: nothing else may run as root at boot.
+to_boot() {
+  b=${1##*/}
+  adb push "$1" "/data/local/tmp/$b" >/dev/null 2>&1 </dev/null
+  want=$(shasum -a 256 "$1" | cut -d' ' -f1)
+  got=$(root <<EOF
+rm -f /data/adb/$b.new
+[ -d /data/adb/service.d ] && cp /data/local/tmp/$b /data/adb/$b.new && chmod 700 /data/adb/$b.new
+rm -f /data/local/tmp/$b
+[ "\$(sha256sum < /data/adb/$b.new | cut -d' ' -f1)" = $want ] || { rm -f /data/adb/$b.new; echo "the file did not arrive whole"; exit 1; }
+mv /data/adb/$b.new /data/adb/service.d/$b && echo in-place
+EOF
+)
+  [ "$(printf '%s\n' "$got" | tail -1)" = in-place ]
+}
+
+start() {
+  B=/data/adb/service.d/qin-start-boot.sh; U=/data/data/com.termux/files
+  case "${1:-}" in
+    install)
+      echo "== start screen"
+      adb shell run-as com.termux /system/bin/sh -c "'[ -f $U/usr/bin/qin-root.sh ]'" </dev/null || { bad "first: qin.sh menu install"; return; }
+      for x in qin-start qt; do adb push scripts/$x /data/local/tmp/$x >/dev/null 2>&1 </dev/null; done
+      want=$(shasum -a 256 scripts/qin-start scripts/qt | cut -d' ' -f1)
+      # The line in .bashrc is one line with a mark at its end, so it can be taken out again. It comes first, and
+      # .hushlogin keeps the greeting of Termux away: nothing flashes by before the start screen.
+      got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+for x in qin-start qt; do cp /data/local/tmp/\$x $U/usr/bin/\$x.new && chmod 755 $U/usr/bin/\$x.new && mv $U/usr/bin/\$x.new $U/usr/bin/\$x; done
+cd $U/home && { printf '%s\n' '[ -n "\$QIN_STARTED\$SSH_CONNECTION" ] || [ ! -t 0 ] || ! command -v qin-start >/dev/null || { export QIN_STARTED=1; qin-start && exit; } # qin-start'; grep -v '# qin-start\$' .bashrc 2>/dev/null; } > .bashrc.new && cat .bashrc.new > .bashrc; rm -f .bashrc.new
+[ -e .hushlogin ] || : > .hushlogin
+grep -c '# qin-start\$' $U/home/.bashrc
+sha256sum $U/usr/bin/qin-start $U/usr/bin/qt | cut -d' ' -f1
+EOF
+)
+      adb shell rm -f /data/local/tmp/qin-start /data/local/tmp/qt </dev/null
+      [ "$got" = "1
+$want" ] && ok "Termux opens with the start screen" || { bad "start screen — not installed: $got"; return; }
+      if to_boot scripts/qin-start-boot.sh; then ok "Termux opens by itself after a reboot"; else bad "opening after a reboot — not installed: $got"; fi;;
+    remove)
+      echo "== start screen: remove"
+      got=$(printf 'rm -f %s && [ ! -e %s ] && echo gone\n' "$B" "$B" | root)
+      [ "$got" = gone ] && ok "Termux no longer opens after a reboot" || bad "still opens after a reboot: $got"
+      got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+sed -i '/# qin-start\$/d' $U/home/.bashrc; rm -f $U/usr/bin/qin-start; [ -s $U/home/.hushlogin ] || rm -f $U/home/.hushlogin
+grep -q '# qin-start\$' $U/home/.bashrc || echo gone
+EOF
+)
+      [ "$got" = gone ] && ok "Termux opens with the command line" || bad "the start screen is still in Termux: $got";;
+    *) bad "start: install, remove";;
+  esac
 }
 
 saves() {
@@ -231,15 +288,8 @@ saves() {
   case "${1:-}" in
     install)
       echo "== automatic copies of J2ME saves"
-      # Written aside, compared and only then moved in place: nothing else may run as root at boot.
-      adb push scripts/j2me-saves.sh /data/local/tmp/j2me-saves.sh >/dev/null 2>&1 </dev/null
-      want=$(shasum -a 256 scripts/j2me-saves.sh | cut -d' ' -f1)
+      to_boot scripts/j2me-saves.sh || { bad "automatic copies — not installed: $got"; return; }
       got=$(root <<EOF
-rm -f /data/adb/j2me-saves.new
-[ -d /data/adb/service.d ] && cp /data/local/tmp/j2me-saves.sh /data/adb/j2me-saves.new && chmod 700 /data/adb/j2me-saves.new
-rm -f /data/local/tmp/j2me-saves.sh
-[ "\$(sha256sum < /data/adb/j2me-saves.new | cut -d' ' -f1)" = $want ] || { rm -f /data/adb/j2me-saves.new; echo "the file did not arrive whole"; exit 1; }
-mv /data/adb/j2me-saves.new $R || exit 1
 pkill -f $R; setsid sh $R </dev/null >/dev/null 2>&1 &
 sleep 1; sha256sum $R | cut -d' ' -f1; pgrep -f $R >/dev/null && echo running
 EOF
@@ -261,6 +311,7 @@ TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
 case "${1:-}" in
   menu) preflight; menu "${2:-}"; [ "$FAIL" = 0 ];;
+  start) preflight; start "${2:-}"; [ "$FAIL" = 0 ];;
   saves) preflight; saves "${2:-}" "${3:-}" "${4:-}"; [ "$FAIL" = 0 ];;
   bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   games) preflight; games; [ "$FAIL" = 0 ];;
@@ -268,5 +319,5 @@ case "${1:-}" in
   backup) preflight; backup; [ "$FAIL" = 0 ];;
   restore) preflight; restore; [ "$FAIL" = 0 ];;
   restore-launcher) preflight; restore_launcher; [ "$FAIL" = 0 ];;
-  *) sed -n '2,14p' "$ROOT/scripts/${0##*/}"; exit 1;;
+  *) sed -n '2,15p' "$ROOT/scripts/${0##*/}"; exit 1;;
 esac

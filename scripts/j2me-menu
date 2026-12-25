@@ -3,11 +3,12 @@
 # `scripts/qin.sh menu install` puts it there, with an icon for Termux:Widget.
 # It only asks and shows. Settings: j2me-set.sh, saved games: j2me-saves.sh; both run as root through su.
 # Language: Russian when the phone (or QT_LANG) is Russian, otherwise English.
-SET=${J2ME_SET:-/data/adb/j2me-menu/scripts/j2me-set.sh}
+# shellcheck source=scripts/qin-root.sh
+. "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SET, SYS, root
 SAVES=${J2ME_SAVES:-/data/adb/service.d/j2me-saves.sh}
-SYS=${J2ME_SYS:-/system/bin}
 LAST=$HOME/.config/j2me-menu/last   # MODE <tab> FOLDER, the newest game last
 TAB=$'\t'
+PLAYING=0; [ -z "$QIN_START" ] || PLAYING=10   # tells the start screen that a game is open now
 export LANG=${LANG:-en_US.UTF-8}
 
 # ---- Every word the user sees. %s is where a value goes.
@@ -49,13 +50,6 @@ sure() { box --yes-label "$S_YES" --no-label "$S_NO" "${@:2}" --yesno "$1" 0 0; 
 # pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Arrows and OK are enough: leaving is a line of its own.
 pick() { box --stdout --no-tags --no-cancel --default-item "$2" --title " $1 " --menu '' 0 0 0 "${@:3}"; }
 
-# root SCRIPT [ARG...] — runs it as root with the phone's own commands (Termux has others under the same names).
-# Every word is quoted: names have spaces and apostrophes.
-root() {
-  local c='' a
-  for a in "$@"; do c="$c '$(printf '%s' "$a" | sed "s/'/'\\\\''/g")'"; done
-  su -c "unset LD_PRELOAD; PATH=$SYS:\$PATH $SYS/sh$c" </dev/null 2>&1
-}
 why() { printf '%s\n' "$1" | grep . | tail -1 | sed 's/^ *MISS *//'; }
 
 last_game() { tail -1 "$LAST" 2>/dev/null | cut -f2; }
@@ -78,7 +72,7 @@ launch() {
     sure "$(say "$S_ASIS" "$(why "$out")")" || return
     out=$(root "$SET" play asis "$1"); rc=$?
   fi
-  [ $rc = 0 ] && { clear; exit 0; }
+  [ $rc = 0 ] && { clear; exit "$PLAYING"; }
   tell "$(say "$S_FAILED" "$(why "$out")")"
 }
 
@@ -107,7 +101,7 @@ restore() {
 
 saves() {
   local k out
-  [ "$(su -c "[ -f '$SAVES' ] && echo yes" </dev/null 2>/dev/null)" = yes ] || { tell "$S_NOSAVES"; return; }
+  [ "$(root -c "[ -f '$SAVES' ] && echo yes")" = yes ] || { tell "$S_NOSAVES"; return; }
   while k=$(pick "$S_SAVES" '' copy "$S_COPY" restore "$S_RESTORE" back "$S_BACK"); do
     case $k in
       copy) box --infobox "$S_WAIT" 0 0
@@ -118,9 +112,9 @@ saves() {
   done
 }
 
-[ "$(su -c 'echo yes' </dev/null 2>/dev/null)" = yes ] || { tell "$S_ROOT"; exit 0; }
-[ "$(su -c "[ -f '$SET' ] && echo yes" </dev/null 2>/dev/null)" = yes ] || { tell "$S_NOSET"; exit 0; }
-trap 'root "$SET" as-was >/dev/null' EXIT; trap 'exit 0' HUP TERM INT
+root_open
+[ "$(root -c 'echo yes')" = yes ] || { tell "$S_ROOT"; exit 0; }
+[ "$(root -c "[ -f '$SET' ] && echo yes")" = yes ] || { tell "$S_NOSET"; exit 0; }
 root "$SET" upright >/dev/null
 while :; do
   folders=(); names=(); items=(); top=(); first=''; prev=$(last_game)
@@ -129,13 +123,14 @@ while :; do
     items+=("${#folders[@]}" "$n"); [ "$g" != "$prev" ] || first=${#folders[@]}
     folders+=("$g"); names+=("$n")
   done < <(root "$SET" list)
+  root "$SET" no-keyboard >/dev/null
   [ ${#folders[@]} -gt 0 ] || { tell "$S_NONE"; exit 0; }
   OPEN=$(root "$SET" open)
   [ "$OPEN" != yes ] || top+=(open "$S_BACK_TO")
   [ -z "$first" ] || top+=(last "$(say "$S_GO_ON" "${names[first]}")")
   k=$(pick "$S_TITLE" "${top[0]:-0}" "${top[@]}" saves "$S_SAVES" exit "$S_EXIT" "${items[@]}") || break
   case $k in
-    open) root "$SET" back >/dev/null; break;;
+    open) root "$SET" back >/dev/null; clear; exit "$PLAYING";;
     last) launch "${folders[first]}" "${names[first]}";;
     saves) saves;;
     exit) break;;

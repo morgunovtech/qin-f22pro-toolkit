@@ -10,6 +10,7 @@
 #   open                                       "yes" when a game is open (perhaps behind other windows)
 #   back | close                               show the game that is open | close it
 #   upright | as-was                           keep the screen upright for the menu | the owner's setting again
+#   no-keyboard                              put the on-screen keyboard away
 #
 # GAME is the name of its folder. Needs unzip and jq (Termux packages).
 HERE=$(cd "$(dirname "$0")/.." && pwd) || exit 1
@@ -118,7 +119,8 @@ filters() {
   done
 }
 
-games() { for d in "$F"/converted/*/; do d=${d%/}; [ -f "$d/res.jar" ] && printf '%s\n' "${d##*/}"; done; }
+# One `ls`, not a loop: printf is a separate program in the phone's shell, 20 ms for every game.
+games() { (cd "$F/converted" 2>/dev/null && ls -d -- */res.jar 2>/dev/null) | sed 's|/res\.jar$||'; }
 
 # names — folders on stdin, "FOLDER <tab> name" on stdout; one process for all, or the list would take seconds.
 names() {
@@ -223,6 +225,12 @@ upright() {
   mkdir -p "$STATE" || return 1
   [ -s "$STATE/rotation" ] || echo "$("$SYS/settings" get system accelerometer_rotation) $("$SYS/settings" get system user_rotation)" > "$STATE/rotation" || return 1
   "$SYS/settings" put system user_rotation 0; "$SYS/settings" put system accelerometer_rotation 0
+  no_keyboard
+}
+# A digit key brings the on-screen keyboard up over half of the terminal, and the T9 keyboard keeps BACK for itself.
+# Opening Termux again puts it away (hide-soft-keyboard-on-startup, set by `qin.sh menu install`).
+no_keyboard() {
+  "$SYS/dumpsys" input_method 2>/dev/null | grep mInputShown=true >/dev/null && "$SYS/am" start -n com.termux/.app.TermuxActivity >/dev/null 2>&1
   return 0
 }
 as_was() {
@@ -243,5 +251,6 @@ case $cmd in
   back) "$SYS/am" start -n $P/javax.microedition.shell.MicroActivity --activity-single-top >/dev/null 2>&1;;
   upright) upright;;
   as-was) as_was;;
-  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | upright | as-was";;
+  no-keyboard) no_keyboard;;
+  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | upright | as-was | no-keyboard";;
 esac

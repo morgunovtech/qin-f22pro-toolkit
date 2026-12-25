@@ -134,8 +134,8 @@ Long runs with the filter on, keys pressed all the time, charging over USB:
 | Need for Speed Shift | 8 min, then the phone was unplugged | 22–30 | 71–102% | 30.5 → 30.7 °C |
 
 None of them closed, memory stayed between 38 and 61 MB. Not checked on
-the phone yet: that a game shows its progress after `saves restore`, the last fixes
-to that command, and that the automatic copies start again after a reboot.
+the phone yet: that a game shows its progress after `saves restore` (the files come
+back unchanged), and a copy made by itself after a reboot (the script does start).
 
 What to know about builds and keys:
 

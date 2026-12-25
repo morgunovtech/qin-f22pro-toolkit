@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck scripts
-        run: shellcheck scripts/qin.sh scripts/qt scripts/j2me-saves.sh scripts/j2me-set.sh scripts/j2me-menu
+        run: shellcheck scripts/qin.sh scripts/qt scripts/j2me-saves.sh scripts/j2me-set.sh scripts/j2me-menu scripts/qin-root.sh scripts/qin-start scripts/qin-start-boot.sh
 
   # The scan every morgunovtech repository runs, written once in morgunovtech/ci:
   # checkout with history, then gitleaks over the commits of the push or the PR.

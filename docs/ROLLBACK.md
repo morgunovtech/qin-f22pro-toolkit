@@ -83,13 +83,26 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
   The copies stay in `Documents/j2me-saves`; delete them yourself if you do not
   need them.
 
+## Start screen
+
+`scripts/qin.sh start remove`, before you remove the games menu. By hand:
+
+- `adb shell "su -c 'rm /data/adb/service.d/qin-start-boot.sh'"`: Termux no longer
+  opens after a reboot.
+- In Termux: `rm $PREFIX/bin/qin-start ~/.hushlogin` (the second one brings back
+  Termux's greeting; keep it if it was yours), and delete the line that ends with
+  `# qin-start` from `~/.bashrc`.
+
 ## Games menu on the phone
 
-- In Termux: `rm $PREFIX/bin/games ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
+- In Termux: `rm $PREFIX/bin/games $PREFIX/bin/qin-root.sh ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
 - From a computer: `adb shell "su -c 'rm -r /data/adb/j2me-menu'"`. This also
   removes the settings the menu had replaced (`state/previous`): copy them first if
   you want them back.
-- Take the icon off the home screen, and in Magisk → Superuser switch Termux off.
+- In `~/.termux/termux.properties` delete the lines
+  `hide-soft-keyboard-on-startup = true` and
+  `disable-terminal-session-change-toast = true`.
+- Take the icon off the home screen, if you made one, and in Magisk → Superuser switch Termux off.
 - If `qin.sh games` was cut off half-way, `/data/adb/j2me-set.run*` may be left; it
   holds the settings that run replaced.
 

@@ -24,7 +24,8 @@ This repo must never carry anything device-unique or redistributed:
 
 No bots, servers, API keys, DNS records, or cloud projects. On the phone,
 `qin.sh saves install` leaves a start-up script, `games --neo` leaves filters, and
-`menu install` leaves the games menu (Termux and `/data/adb/j2me-menu`);
+`menu install` leaves the games menu (Termux and `/data/adb/j2me-menu`), and `start install`
+leaves a start-up script, `qin-start` and a line in Termux's `~/.bashrc`;
 `docs/ROLLBACK.md` says how to remove them. Tearing it
 down is `gh repo delete`.
 

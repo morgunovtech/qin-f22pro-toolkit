@@ -82,13 +82,26 @@ scripts/qin.sh restore-launcher --apply
   `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`.
   Копии останутся в `Documents/j2me-saves`; удалите их сами, если не нужны.
 
+## Стартовый экран
+
+`scripts/qin.sh start remove`, до удаления меню игр. Вручную:
+
+- `adb shell "su -c 'rm /data/adb/service.d/qin-start-boot.sh'"`: Termux больше не
+  открывается после перезагрузки.
+- В Termux: `rm $PREFIX/bin/qin-start ~/.hushlogin` (второе возвращает приветствие
+  Termux; оставьте, если файл был ваш) и удалите из `~/.bashrc` строку, которая
+  кончается на `# qin-start`.
+
 ## Меню игр на телефоне
 
-- В Termux: `rm $PREFIX/bin/games ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
+- В Termux: `rm $PREFIX/bin/games $PREFIX/bin/qin-root.sh ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
 - С компьютера: `adb shell "su -c 'rm -r /data/adb/j2me-menu'"`. Вместе с этим
   удалятся и настройки, которые меню заменило (`state/previous`): если они нужны,
   сначала скопируйте их.
-- Уберите значок с главного экрана, а в Magisk → Superuser выключите Termux.
+- В `~/.termux/termux.properties` удалите строки
+  `hide-soft-keyboard-on-startup = true` и
+  `disable-terminal-session-change-toast = true`.
+- Уберите значок с главного экрана, если делали его, а в Magisk → Superuser выключите Termux.
 - Если `qin.sh games` прервали на середине, может остаться `/data/adb/j2me-set.run*`:
   там настройки, которые заменил тот запуск.
 
