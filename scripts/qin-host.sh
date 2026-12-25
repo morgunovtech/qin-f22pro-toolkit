@@ -103,17 +103,20 @@ ready_termux() {
 
 # packages NAME... — Termux packages that are missing. A Termux that was used before is not upgraded.
 packages() {
-  need=$(echo "export PATH=$U/usr/bin:/system/bin; for x in $*; do dpkg -s \$x 2>/dev/null | grep -q '^Status: install ok' || printf '%s ' \$x; done" | termux)
-  case $need in '') [ $FRESH = 0 ] || echo "rm -f $KEEP/fresh" | termux; ok "Termux packages: $*"; return;; *[!a-z0-9\ -]*) bad "Termux packages: $need"; return 1;; esac
+  need=$(echo "export PATH=$U/usr/bin:/system/bin; for x in $*; do dpkg -s \$x 2>/dev/null | grep -q '^Status: install ok installed' || printf '%s ' \$x; done" | termux)
+  # The mark of an unfinished set-up goes only when nothing is left half-installed.
+  case $need in '') [ $FRESH = 0 ] || echo "export PREFIX=$U/usr PATH=$U/usr/bin:/system/bin; dpkg --configure -a --force-confold </dev/null >/dev/null 2>&1 && rm -f $KEEP/fresh" | termux; ok "Termux packages: $*"; return;; *[!a-z0-9\ -]*) bad "Termux packages: $need"; return 1;; esac
   echo "  ...   Termux packages: $need"
   up=''; [ $FRESH = 0 ] || up='apt-get -y -o Dpkg::Options::=--force-confold full-upgrade &&'
+  for x in $need; do remember "Termux: $x"; done   # before apt: it may be cut off half-way
   out=$(termux <<EOF
 export PREFIX=$U/usr HOME=$U/home TMPDIR=$U/usr/tmp LANG=en_US.UTF-8 DEBIAN_FRONTEND=noninteractive PATH=$U/usr/bin:/system/bin
 cd \$HOME
-{ dpkg --configure -a --force-confold && apt-get update && $up apt-get -y -o Dpkg::Options::=--force-confold install $need; } </dev/null && rm -f $KEEP/fresh && echo packages-ok
+dpkg --configure -a --force-confold </dev/null   # after a cut-off run; what it cannot finish, "-f install" does
+{ apt-get update && apt-get -y -o Dpkg::Options::=--force-confold -f install && $up apt-get -y -o Dpkg::Options::=--force-confold install $need; } </dev/null && rm -f $KEEP/fresh && echo packages-ok
 EOF
 )
-  if [ "$(printf '%s\n' "$out" | tail -1)" = packages-ok ]; then ok "Termux packages installed: $need"; for x in $need; do remember "Termux: $x"; done
+  if [ "$(printf '%s\n' "$out" | tail -1)" = packages-ok ]; then ok "Termux packages installed: $need"
   else bad "Termux packages. On the phone, in Termux: pkg install $need ($(printf '%s\n' "$out" | tail -1))"; return 1; fi
 }
 
@@ -132,7 +135,16 @@ EOF
 # remember WHAT — added by us, for the one who will uninstall it. Written at once and outside Termux: a run may stop
 # at any step, and Termux itself may be gone by then.
 remember() { adb shell "grep -qxF '$1' $LIST 2>/dev/null || echo '$1' >> $LIST" </dev/null; }
-added() { adb shell "[ ! -s $LIST ] || cat $LIST" </dev/null | tr -d '\r' | sed 's/^/  note  added by the installers, still there: /'; }
+# added — of these, what is still on the phone.
+added() {
+  adb shell "[ ! -s $LIST ] || cat $LIST" </dev/null | tr -d '\r' | while read -r x; do
+    case $x in
+      'Termux: '*) [ "$(echo "export PATH=$U/usr/bin:/system/bin; dpkg -s '${x#Termux: }' 2>/dev/null | grep -q '^Status: install ok installed' && echo yes" | termux)" = yes ];;
+      *) [ -n "$(version_of "$x")" ];;
+    esac && note "added by the installers, still there: $x"
+  done
+  return 0
+}
 
 # to_boot FILE — puts it among the scripts Magisk runs at boot. Written aside, compared and only then moved in
 # place: nothing else may run as root at boot.

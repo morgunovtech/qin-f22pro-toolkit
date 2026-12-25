@@ -47,6 +47,11 @@ is "DNS did not go back: said, and the record is kept" "$(echo "$out" | grep -c 
 : > "$LOG"; out=$(SU='' DNS_NOW=other.dns ./uninstall.sh)
 is "DNS changed by the owner since: left" "$(echo "$out" | grep -c 'note  Private DNS was changed since')" 1
 
+# --- what the installers added: only what is still on the phone is named
+stub adb 'case "$*" in *"cat /data/local/tmp/qin-added") printf "app.here\napp.gone\nTermux: jq\nTermux: nmap\n";; *"dumpsys package app.here") echo "  versionName=1";; *run-as*) grep -q "dpkg -s .jq" && echo yes;; esac'
+got=$(PATH=$W/bin:$PATH bash -c 'SHARED=.; . scripts/qin-host.sh; added' | sed 's/.*still there: //' | tr '\n' ',')
+is "added: only what is still there" "$got" "app.here,Termux: jq,"
+
 # --- the root shell of the menus: what a script says and its exit code come back
 cat > "$W/say.sh" <<'EOF'
 printf 'one\ntwo %s\n' "$1"; exit 3
