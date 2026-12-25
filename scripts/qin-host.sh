@@ -107,7 +107,14 @@ ready_termux() {
 packages() {
   need=$(echo "export PATH=$U/usr/bin:/system/bin; for x in $*; do dpkg -s \$x 2>/dev/null | grep -q '^Status: install ok installed' || printf '%s ' \$x; done" | termux)
   # The mark of an unfinished set-up goes only when nothing is left half-installed.
-  case $need in '') [ $FRESH = 0 ] || echo "export PREFIX=$U/usr PATH=$U/usr/bin:/system/bin; dpkg --configure -a --force-confold </dev/null >/dev/null 2>&1 && rm -f $KEEP/fresh" | termux; ok "Termux packages: $*"; return;; *[!a-z0-9\ -]*) bad "Termux packages: $need"; return 1;; esac
+  case $need in
+    '') if [ $FRESH = 1 ]; then
+          got=$(echo "export PREFIX=$U/usr PATH=$U/usr/bin:/system/bin; dpkg --configure -a --force-confold </dev/null && rm -f $KEEP/fresh && echo packages-ok" | termux | tail -1)
+          [ "$got" = packages-ok ] || { bad "Termux packages are not set up to the end. On the phone, in Termux: apt --fix-broken install ($got)"; return 1; }
+        fi
+        ok "Termux packages: $*"; return;;
+    *[!a-z0-9\ -]*) bad "Termux packages: $need"; return 1;;
+  esac
   echo "  ...   Termux packages: $need"
   up=''; [ $FRESH = 0 ] || up='apt-get -y -o Dpkg::Options::=--force-confold full-upgrade &&'
   for x in $need; do remember "Termux: $x"; done   # before apt: it may be cut off half-way

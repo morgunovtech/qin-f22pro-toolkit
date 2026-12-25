@@ -56,6 +56,13 @@ stub adb 'case "$*" in *"cat /data/local/tmp/qin-added") printf "app.here\napp.g
 got=$(PATH=$W/bin:$PATH bash -c 'SHARED=.; . scripts/qin-host.sh; added' | sed 's/.*still there: //' | tr '\n' ',')
 is "added: only what is still there" "$got" "app.here,Termux: jq,"
 
+# --- packages all there after a cut-off run: success only when dpkg has finished them
+# shellcheck disable=SC2016
+stub adb 'c=$(cat); case $c in *"--configure -a"*) echo "$DPKG";; esac'
+pk() { PATH=$W/bin:$PATH DPKG=$1 bash -c 'SHARED=.; . scripts/qin-host.sh; FRESH=1; packages jq; echo "$?"' | cut -c1-6 | tr '\n' ','; }
+is "packages: finished" "$(pk packages-ok)" "  ok  ,0,"
+is "packages: dpkg failed" "$(pk 'dpkg: error')" "  MISS,1,"
+
 # --- the root shell of the menus: what a script says and its exit code come back
 cat > "$W/say.sh" <<'EOF'
 printf 'one\ntwo %s\n' "$1"; exit 3
