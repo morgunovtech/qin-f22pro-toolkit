@@ -41,10 +41,9 @@ preflight() {
   [ "$m" = F22Pro ] || { echo "this is '$m', not the Qin F22Pro — stopping"; exit 2; }
 }
 
-PKGS="com.termux com.termux.widget com.vrem.wifianalyzer de.markusfisch.android.binaryeye net.gsantner.markor com.github.catfriend1.syncthingfork org.nslabs.ir_blaster ru.playsoftware.j2meloader de.kai_morich.simple_usb_terminal com.android.gpstest com.fr3ts0n.ecu.gui.androbd com.emanuelef.remote_capture de.seemoo.at_tracking_detection f.cking.software"
+PKGS="com.termux com.vrem.wifianalyzer de.markusfisch.android.binaryeye net.gsantner.markor com.github.catfriend1.syncthingfork org.nslabs.ir_blaster ru.playsoftware.j2meloader de.kai_morich.simple_usb_terminal com.android.gpstest com.fr3ts0n.ecu.gui.androbd com.emanuelef.remote_capture de.seemoo.at_tracking_detection f.cking.software"
 apk_for() { case $1 in
   com.termux) echo apk/termux-app_v0.118.3+github-debug_arm64-v8a.apk;;
-  com.termux.widget) echo apk/termux-widget-app_v0.15.0+github.debug.apk;;
   com.vrem.wifianalyzer) echo apk/WiFiAnalyzer-3.3.1.apk;;
   de.markusfisch.android.binaryeye) echo apk/BinaryEye-1.77.4.apk;;
   net.gsantner.markor) echo apk/net.gsantner.markor-v164-2026.10.0-flavorDefault-release.apk;;
@@ -230,7 +229,7 @@ EOF
   adb shell rm -f /data/local/tmp/j2me-menu /data/local/tmp/qin-root.sh </dev/null
   [ "$got" = "$want" ] && ok "menu: the command games in Termux" || { bad "menu — not installed: $got"; return; }
   adb shell pm path com.termux.widget </dev/null >/dev/null 2>&1 && ok "Termux:Widget: hold the home screen, Widgets, Termux shortcut, $ICON" ||
-    echo "  manual the icon needs Termux:Widget (docs/APPS.md)"
+    echo "  note  an icon of its own is optional and needs Termux:Widget (docs/APPS.md)"
 }
 
 # to_boot FILE — puts it among the scripts Magisk runs at boot. Written aside, compared and only then moved in
