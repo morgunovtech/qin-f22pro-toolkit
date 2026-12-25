@@ -32,7 +32,9 @@ install() {
     packages $PACKAGES_QT
     remember
     put scripts/qt qt && ok "tools: the command qt in Termux"
-    if [ $START = 1 ]; then start install; termux_root; fi
+    if [ $START = 1 ]; then start qt install; termux_root; fi
+    # Up to 1.5.0 the games menu took the place of its settings script from a file that is new now.
+    [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" != old ] || todo "The games menu is from an older release: run install.sh of https://github.com/morgunovtech/ultimate-java-gaming-machine"
     if [ $WANT_DNS = 1 ]; then dns_on; fi
   fi
   todo "IR Blaster: add the remotes of your devices (docs/IR.md)"
@@ -50,23 +52,30 @@ dns_on() {
 }
 
 dns_back() {
-  was=$(echo "cat $KEEP/dns 2>/dev/null" | termux); [ -n "$was" ] || return 0
-  [ "$(setting private_dns_specifier)" = "$DNS" ] || { note "Private DNS was changed since, left as it is"; return 0; }
-  m=${was%% *}; h=${was#* }
-  # These words go into the phone's shell: only what such a setting can hold.
-  case $m$h in *[!A-Za-z0-9.-]*) bad "Private DNS: previous setting not understood: $was"; return;; esac
-  for x in "mode $m" "specifier $h"; do
-    if [ "${x#* }" = null ]; then adb shell settings delete global "private_dns_${x% *}" </dev/null >/dev/null; else adb shell settings put global "private_dns_${x% *}" "${x#* }" </dev/null; fi
-  done
-  ok "Private DNS as before: $was"
+  was=$(echo "cat $KEEP/dns 2>/dev/null" | termux)
+  now="$(setting private_dns_mode) $(setting private_dns_specifier)"
+  [ -n "$was" ] || { [ "$now" != "hostname $DNS" ] || note "Private DNS is $DNS and there is no record of what was before: Settings → Network → Private DNS"; return 0; }
+  if [ "$now" = "hostname $DNS" ]; then
+    m=${was%% *}; h=${was#* }
+    # These words go into the phone's shell: only what such a setting can hold.
+    case $m$h in *[!A-Za-z0-9.-]*) bad "Private DNS: previous setting not understood: $was"; return 1;; esac
+    for x in "mode $m" "specifier $h"; do
+      if [ "${x#* }" = null ]; then adb shell settings delete global "private_dns_${x% *}" </dev/null >/dev/null; else adb shell settings put global "private_dns_${x% *}" "${x#* }" </dev/null; fi
+    done
+    [ "$(setting private_dns_mode) $(setting private_dns_specifier)" = "$was" ] || { bad "Private DNS is not as before ($was)"; return 1; }
+    ok "Private DNS as before: $was"
+  else note "Private DNS was changed since, left as it is"; fi
+  echo "rm -f $KEEP/dns" | termux
 }
 
 uninstall() {
   echo "== uninstall"; find_root
-  if [ -z "$(version_of com.termux)" ]; then note "Termux is not there, nothing to take off"; finish; return; fi
+  may_remove || { finish; return; }
   dns_back
-  [ "$(echo "rm -f $U/usr/bin/qt $KEEP/dns; [ -e $U/usr/bin/qt ] || echo gone" | termux)" = gone ] && ok "qt is gone" || bad "qt is still there"
-  base_remove games
+  if [ -n "$(version_of com.termux)" ]; then
+    [ "$(echo "rm -f $U/usr/bin/qt; [ -e $U/usr/bin/qt ] || echo gone" | termux)" = gone ] && ok "qt is gone" || bad "qt is still there"
+  fi
+  base_remove qt games
   echo "  The apps stay, with what you keep in them. To remove one: adb uninstall PACKAGE (config/apps.tsv)"
   finish
 }
@@ -109,7 +118,7 @@ restore_launcher() {
 case "${1:-}" in
   install) preflight; shift; install "$@";;
   uninstall) preflight; uninstall;;
-  start) preflight; find_root; start "${2:-}"; finish;;
+  start) preflight; find_root; start qt "${2:-}"; finish;;
   check) preflight; check; finish;;
   backup) preflight; backup;;
   restore-launcher) preflight; restore_launcher "${2:-}"; [ "$FAIL" = 0 ];;

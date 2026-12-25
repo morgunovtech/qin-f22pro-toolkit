@@ -23,6 +23,30 @@ is "another model" "$(phone Pixel 31)" "2 0"
 is "another Android" "$(phone F22Pro 33)" "2 0"
 is "two phones" "$(phone F22Pro 31 'y\tdevice\n')" "2 0"
 
+# --- uninstall: a phone that refuses root, a DNS setting that does not go back
+cat > "$W/bin/adb" <<'EOF'
+#!/bin/bash
+case "$*" in
+  devices) printf 'List\nx\tdevice\n';;
+  *ro.product.model) echo F22Pro;; *ro.build.version.sdk) echo 31;;
+  *'command -v su'*) echo "$SU";;
+  'shell su') cat >/dev/null; echo denied;;
+  *run-as*) c=$(cat); echo "$c" >> "$LOG"
+    case $c in cat*/dns*) echo 'hostname my.dns';; 'echo yes') echo yes;; esac;;
+  *'settings get global private_dns_mode') echo hostname;;
+  *'settings get global private_dns_specifier') echo "$DNS_NOW";;
+  *) :;;
+esac
+EOF
+chmod +x "$W/bin/adb"; export LOG=$W/log
+: > "$LOG"; out=$(SU=yes DNS_NOW=dns.adguard-dns.com ./uninstall.sh); code=$?
+is "root refused: uninstall fails" "$code" 1
+is "root refused: nothing is taken off" "$(grep -c 'rm ' "$LOG")" 0
+: > "$LOG"; out=$(SU='' DNS_NOW=dns.adguard-dns.com ./uninstall.sh)
+is "DNS did not go back: said, and the record is kept" "$(echo "$out" | grep -c 'MISS  Private DNS is not as before')$(grep -c 'rm -f [^ ]*/dns$' "$LOG")" 10
+: > "$LOG"; out=$(SU='' DNS_NOW=other.dns ./uninstall.sh)
+is "DNS changed by the owner since: left" "$(echo "$out" | grep -c 'note  Private DNS was changed since')" 1
+
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'

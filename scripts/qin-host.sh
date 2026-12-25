@@ -5,7 +5,7 @@
 # holds scripts/ and config/ of this project.
 U=/data/data/com.termux/files
 KEEP=/data/data/com.termux/files/home/.config/qin-f22pro   # what was there before the first install
-FAIL=0; ROOTED=0; FRESH=0; TODO=(); ADDED=(); PACKAGES=''
+FAIL=0; ROOTED=0; REFUSED=0; FRESH=0; TODO=(); ADDED=(); PACKAGES=''
 
 ok()   { printf '  ok    %s\n' "$*"; }
 bad()  { printf '  MISS  %s\n' "$*"; FAIL=$((FAIL+1)); }
@@ -37,8 +37,11 @@ find_root() {
   if [ "$r" != yes ]; then note "no root (Magisk is not installed)"; return; fi
   echo "  ...   asking for root: if the phone shows a Magisk window, tap Grant"
   if [ "$(echo 'id -u' | root)" = 0 ]; then ROOTED=1; ok "root"
-  else note "root was refused"; todo "Magisk → Superuser: allow Shell, then run the installer again. It adds what needs root."; fi
+  else REFUSED=1; note "root was refused"; todo "Magisk → Superuser: allow Shell, then run this again"; fi
 }
+
+# may_remove — a phone with root that did not give it now: half of our files would stay behind and nobody would know.
+may_remove() { [ $REFUSED = 0 ] || { bad "nothing was taken off: it needs the root that was refused"; return 1; }; }
 
 # ---- apps
 
@@ -85,8 +88,10 @@ check_apps() {
 # ready_termux — Termux of the right build with its files unpacked.
 ready_termux() {
   [ "$(echo 'echo yes' | termux)" = yes ] || { bad "Termux is not there, or it is not the build from GitHub (F-Droid's cannot be set up from a computer). Remove it yourself if nothing in it is needed, and run the installer again"; return 1; }
+  if in_termux "${KEEP#"$U"/}/fresh"; then FRESH=1; fi
   if ! in_termux usr/bin/apt-get || in_termux usr-staging; then
-    FRESH=1; echo "  ...   Termux unpacks its files, up to two minutes"
+    # The mark stays until the packages are in: a run that was cut off must not end in a half-upgraded Termux.
+    FRESH=1; echo "mkdir -p $KEEP && : > $KEEP/fresh" | termux; echo "  ...   Termux unpacks its files, up to two minutes"
     adb shell am start -n com.termux/.app.TermuxActivity </dev/null >/dev/null 2>&1
     i=0; until in_termux usr/bin/apt-get && ! in_termux usr-staging; do
       i=$((i+1)); [ $i -lt 40 ] || { bad "Termux did not unpack its files: open it on the phone, then run the installer again"; return 1; }; sleep 3
@@ -104,7 +109,7 @@ packages() {
   out=$(termux <<EOF
 export PREFIX=$U/usr HOME=$U/home TMPDIR=$U/usr/tmp LANG=en_US.UTF-8 DEBIAN_FRONTEND=noninteractive PATH=$U/usr/bin:/system/bin
 cd \$HOME
-{ apt-get update && $up apt-get -y -o Dpkg::Options::=--force-confold install $need; } </dev/null && echo packages-ok
+{ apt-get update && $up apt-get -y -o Dpkg::Options::=--force-confold install $need; } </dev/null && rm -f $KEEP/fresh && echo packages-ok
 EOF
 )
   if [ "$(printf '%s\n' "$out" | tail -1)" = packages-ok ]; then ok "Termux packages installed: $need"; PACKAGES=$need
@@ -162,6 +167,8 @@ P=.termux/termux.properties; K='^ *(hide-soft-keyboard-on-startup|disable-termin
 if [ ! -e $KEEP/termux.properties ]; then
   # The first releases kept no record: what they had set themselves is not a previous value.
   if [ -e $U/usr/bin/games ] || [ -e $U/usr/bin/qin-start ]; then : ; else grep -E "\$K" \$P 2>/dev/null; fi > $KEEP/termux.properties
+  # Nor who asked for the start screen: whoever is there did.
+  [ ! -e $U/usr/bin/qin-start ] || for x in qt games; do [ ! -e $U/usr/bin/\$x ] || : > $KEEP/start-\$x; done
 fi
 for k in hide-soft-keyboard-on-startup disable-terminal-session-change-toast; do
   grep -q "^ *\$k *= *true" \$P 2>/dev/null || { [ ! -e \$P ] || sed -i "/^ *\$k *=/d" \$P; printf '\n%s = true\n' \$k >> \$P; }
@@ -171,8 +178,8 @@ EOF
 )
   [ "$got" = set ] || { bad "Termux settings: $got"; return 1; }
   put "$SHARED/scripts/qin-root.sh" qin-root.sh || return 1
-  # Up to 1.5.0 the games menu read the place of its settings script from this file.
-  [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q '^SET=' $U/usr/bin/games || echo old" | termux)" != old ] || todo "The games menu is from an older release: run install.sh of https://github.com/morgunovtech/ultimate-java-gaming-machine"
+  # A start screen that is there goes with these files, whoever put it.
+  ! in_termux usr/bin/qin-start || put "$SHARED/scripts/qin-start" qin-start || return 1
   [ $ROOTED = 1 ] || { ok "shared part of the menus (no root: the screen may turn)"; return 0; }
   adb push "$SHARED/scripts/qin-screen.sh" /data/local/tmp/qin.screen >/dev/null 2>&1 </dev/null
   got=$(root <<EOF
@@ -186,7 +193,9 @@ EOF
   [ "$(printf '%s\n' "$got" | tail -1)" = in-place ] && ok "shared part of the menus" || { bad "shared part of the menus: $got"; return 1; }
 }
 
+# start_install ME — ME is the command of the project that wants the start screen: qt or games.
 start_install() {
+  echo "mkdir -p $KEEP && : > $KEEP/start-$1" | termux
   if newer; then note "the start screen is newer on the phone, left as it is"; return 0; fi
   put "$SHARED/scripts/qin-start" qin-start || return 1
   # The line in .bashrc is one line with a mark at its end, so it can be taken out again. It comes first, and
@@ -218,37 +227,49 @@ EOF
   [ "$got" = gone ] && ok "Termux opens with the command line" || bad "the start screen is still in Termux: $got"
 }
 
-# base_remove OTHER — everything the two projects share, unless the other one (its command in Termux) still needs it.
+# base_remove ME OTHER — what the two projects share, unless the other one (its command in Termux) still needs it.
 base_remove() {
-  if in_termux "usr/bin/$1"; then note "the start screen stays: '$1' of the other project uses it"; return 0; fi
-  start_remove
+  if [ "$(echo 'echo yes' | termux)" != yes ]; then T_THERE=0; else T_THERE=1; fi
+  if [ $T_THERE = 1 ]; then
+    echo "rm -f $KEEP/start-$1" | termux
+    if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"; return 0; fi
+    # Only the menu of games reads the shared files; qt does not.
+    if [ "$2" = games ] && in_termux usr/bin/games; then start_remove; return; fi
+    start_remove
+  fi
   if [ $ROOTED = 1 ]; then
+    # A menu that is open now would keep the screen upright, and give nothing back after its files are gone.
     got=$(root <<'EOF'
+rm -f /data/adb/service.d/qin-start-boot.sh
+rm -rf /data/adb/qin-start/state/open
 [ ! -f /data/adb/qin-start/qin-screen.sh ] || sh /data/adb/qin-start/qin-screen.sh as-was
-rm -rf /data/adb/qin-start; [ -e /data/adb/qin-start ] || echo gone
+[ ! -e /data/adb/qin-start/state/rotation ] || { echo "the rotation was not given back"; exit 1; }
+rm -rf /data/adb/qin-start; [ -e /data/adb/qin-start ] || [ -e /data/adb/service.d/qin-start-boot.sh ] || echo gone
 EOF
 )
-    [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "the screen turns as before" || bad "/data/adb/qin-start is still there: $got"
+    [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "the screen turns as before" || { bad "/data/adb/qin-start is still there: $got"; return 1; }
   fi
+  [ $T_THERE = 1 ] || return 0
   got=$(termux <<EOF
 cd $U/home || exit 1
 P=.termux/termux.properties
-if [ -e $KEEP/termux.properties ]; then
+if [ -e $KEEP/termux.properties ] || [ -e $U/usr/bin/qin-root.sh ]; then
   [ ! -e \$P ] || sed -E -i '/^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *=/d' \$P
   [ ! -s $KEEP/termux.properties ] || cat $KEEP/termux.properties >> \$P
 fi
 [ ! -s $KEEP/added ] || sed 's/^/  note  added by the installers, still there: /' $KEEP/added
-rm -f $U/usr/bin/qin-root.sh; rm -rf $KEEP; echo gone
+rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/added $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
 EOF
 )
   printf '%s\n' "$got" | sed '$d'
   [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "Termux settings as before" || bad "Termux settings: $got"
 }
 
+# start ME install|remove
 start() {
-  case "${1:-}" in
-    install) echo "== start screen"; base_install && start_install;;
-    remove) echo "== start screen: remove"; start_remove;;
+  case "${2:-}" in
+    install) echo "== start screen"; base_install && start_install "$1";;
+    remove) echo "== start screen: remove"; may_remove && start_remove && echo "rm -f $KEEP/start-qt $KEEP/start-games" | termux;;
     *) bad "start: install, remove";;
   esac
 }
