@@ -94,7 +94,7 @@ echo '1 0' > "$W/state/rotation"; screen as-was; is "as-was: the owner's setting
 [ "$(uname)" != Darwin ] || { stub sed 'a=(); for x in "$@"; do a+=("$x"); [ "$x" != -i ] || a+=(""); done; exec /usr/bin/sed "${a[@]}"'; }
 mkdir -p "$W/u/home/.termux" "$W/u/usr/bin"; P=$W/u/home/.termux/termux.properties
 # shellcheck disable=SC2016
-base() { W=$W bash -c 'SHARED=.; . scripts/qin-host.sh; U=$W/u; KEEP=$U/home/.config/q; termux() { sh 2>&1; }; adb() { :; }; put() { cp "$1" "$U/usr/bin/$2"; }; '"$1" > "$W/out" || cat "$W/out"; }
+base() { W=$W bash -c 'SHARED=.; . scripts/qin-host.sh; U=$W/u; KEEP=$U/home/.config/q; PREFS=$W/u/prefs/p.xml; termux() { sh 2>&1; }; adb() { :; }; put() { cp "$1" "$U/usr/bin/$2"; }; '"$1" > "$W/out" || { echo "FAIL  settings of Termux: $1"; cat "$W/out"; F=1; }; }
 # shellcheck disable=SC1003
 mine() { printf '%s\n' '# extra-keys = no \' 'extra-keys-style = all' "extra-keys = [['ESC'], \\" " ['TAB']]" 'bell-character = ignore'; }
 mine > "$P"; base base_install

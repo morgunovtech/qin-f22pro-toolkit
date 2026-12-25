@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-25
+
+### Fixed
+- `qt`: Back at a question leads to the menu everywhere, without one more Enter; in Base64 it went on to the next question.
+- After an uninstall that leaves the games project, the note names all the settings of Termux that stay.
+
 ## [2.1.0] — 2026-12-25
 
 ### Changed
