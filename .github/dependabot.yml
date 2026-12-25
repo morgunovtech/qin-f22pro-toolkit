@@ -1,6 +1,7 @@
 # This repo has no package manifests (shell + markdown + config templates), so
 # only the GitHub Actions used by CI are tracked. CI checks every bump;
-# dependabot-automerge.yml then merges it once the required checks are green.
+# dependabot-automerge.yml then merges a patch or a minor once the required
+# checks are green; a major waits for a human.
 version: 2
 updates:
   - package-ecosystem: github-actions
