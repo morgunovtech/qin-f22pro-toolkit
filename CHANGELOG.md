@@ -26,6 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 - `check` no longer counts Termux:Widget, Private DNS and other options as missing.
 - The link to WiFiAnalyzer led nowhere.
+- The menus did not hold the screen upright: Android refused the command when it came
+  through the menu's own root shell.
 
 ## [1.5.0] — 2026-12-25
 

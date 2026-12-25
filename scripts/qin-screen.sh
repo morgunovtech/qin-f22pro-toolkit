@@ -12,7 +12,11 @@ SYS=${QIN_SYS:-/system/bin}   # am and settings: Termux has others under the sam
 upright() {
   mkdir -p "$STATE/open" || return 1
   [ -z "${QIN_OWNER:-}" ] || : > "$STATE/open/$QIN_OWNER"
-  [ -s "$STATE/rotation" ] || echo "$("$SYS/settings" get system accelerometer_rotation) $("$SYS/settings" get system user_rotation)" > "$STATE/rotation" || return 1
+  if [ ! -s "$STATE/rotation" ]; then
+    r="$("$SYS/settings" get system accelerometer_rotation) $("$SYS/settings" get system user_rotation)"
+    # Not a setting but a complaint: without something to go back to, nothing is changed.
+    case $r in [01]' '*) echo "$r" > "$STATE/rotation" || return 1;; *) return 1;; esac
+  fi
   "$SYS/settings" put system user_rotation 0; "$SYS/settings" put system accelerometer_rotation 0
   no_keyboard
 }
