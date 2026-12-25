@@ -116,8 +116,9 @@ S_SSH_NONE='  (нет — добавьте запись Host в ~/.ssh/config)'
 S_SSH_ASK='Хост:'
 fi
 
-# line — reads an answer into REPLY, key by key. The phone's Back comes as Escape: it is an empty answer, one step back.
+# line — reads an answer into REPLY, key by key. The phone's Back comes as Escape: one step back, the code $BACK.
 # An arrow begins with the same byte: it is passed over.
+BACK=113   # none of the tools ends with it (dig without an answer: 9), or its words would be wiped off unread
 if [ -t 0 ]; then TTY=$(stty -g); trap 'stty "$TTY"' EXIT; else TTY=''; fi
 line() {
   local k rest
@@ -126,14 +127,14 @@ line() {
   while IFS= read -rsn1 k; do
     case $k in
       '') break;;
-      $'\033') rest=''; IFS= read -rsn2 -t 1 rest; [ -n "$rest" ] || { REPLY=''; break; };;
+      $'\033') rest=''; IFS= read -rsn2 -t 1 rest; [ -n "$rest" ] || { REPLY=''; stty "$TTY"; echo >&2; return $BACK; };;
       $'\177'|$'\b') [ -z "$REPLY" ] || { REPLY=${REPLY%?}; printf '\b \b' >&2; };;
       *) REPLY+=$k; printf '%s' "$k" >&2;;
     esac
   done
   stty "$TTY"; echo >&2
 }
-ask() { printf '%s ' "$1" >&2; line; printf '%s' "$REPLY"; }
+ask() { local rc; printf '%s ' "$1" >&2; line; rc=$?; printf '%s' "$REPLY"; [ $rc != $BACK ] || return $BACK; }
 pause() { printf '\n%s ' "$S_PAUSE"; line; }
 # say FORMAT [VALUE...] — a string from the table above with its values, then a newline.
 # The format is always one of the S_ strings, never user input.
@@ -143,39 +144,39 @@ say() { local f=$1; shift; printf -- "$f\n" "$@"; }   # -- : some formats start 
 net_status() {
   echo "$S_NET_TITLE"
   echo "$S_NET_NOTE"
-  r=$(ask "$S_NET_ROUTER")
+  r=$(ask "$S_NET_ROUTER") || return $BACK
   [ -n "$r" ] && { ping -c 3 -W 2 "$r" | tail -2 || echo "$S_NET_ROUTER_NO"; }
   echo "$S_NET_INET"; ping -c 2 -W 2 1.1.1.1 | tail -1 || echo "$S_NET_NOANSWER"
   echo "-- DNS (dig example.com):"; dig +time=$T +tries=1 +short example.com || echo "$S_NET_DNS_NO"
 }
 
 dns_lookup() {
-  h=$(ask "$S_DNS_ASK"); [ -z "$h" ] && return
+  h=$(ask "$S_DNS_ASK") || return $BACK; [ -z "$h" ] && return $BACK
   for t in A AAAA MX TXT; do echo "-- $t"; dig +time=$T +tries=1 +short "$h" "$t"; done
 }
 
 http_check() {
-  u=$(ask "$S_HTTP_ASK"); [ -z "$u" ] && return
+  u=$(ask "$S_HTTP_ASK") || return $BACK; [ -z "$u" ] && return $BACK
   case "$u" in http://*|https://*) ;; *) u="https://$u";; esac
   curl -sS -o /dev/null -m $((T*2)) -w "$S_HTTP_FMT" "$u"
   curl -sSI -m $((T*2)) "$u" | grep -iE '^(server|location|x-build|content-type):'
 }
 
 trace() {
-  h=$(ask "$S_TRACE_ASK"); [ -z "$h" ] && return
+  h=$(ask "$S_TRACE_ASK") || return $BACK; [ -z "$h" ] && return $BACK
   traceroute -w 2 -q 1 -m 20 "$h"
 }
 
 net_scan() {
   echo "$S_SCAN_TITLE"
   echo "$S_SCAN_NOTE"
-  ip=$(ask "$S_SCAN_ASK"); [ -z "$ip" ] && return
+  ip=$(ask "$S_SCAN_ASK") || return $BACK; [ -z "$ip" ] && return $BACK
   case "$ip" in *.*.*.*) base="${ip%.*}.0/24";; *) echo "$S_SCAN_BAD"; return;; esac
   say "$S_SCAN_WHO" "$base"
   # A failed or timed-out nmap says so, never "no hosts" or "no open ports".
   out=$(timeout 70 nmap -sn -n --host-timeout 5s "$base" 2>/dev/null) || { echo "$S_SCAN_FAIL"; return; }
   printf '%s\n' "$out" | awk '/scan report/{ip=$NF} /Host is up/{print "  "ip}'
-  h=$(ask "$S_SCAN_HOST_ASK"); [ -z "$h" ] && return
+  h=$(ask "$S_SCAN_HOST_ASK") || return $BACK; [ -z "$h" ] && return $BACK
   say "$S_SCAN_PORTS" "$h"
   out=$(timeout 50 nmap -F -n --host-timeout 25s "$h" 2>/dev/null) || { echo "$S_SCAN_FAIL"; return; }
   case "$out" in
@@ -186,20 +187,20 @@ net_scan() {
 
 hash_file() {
   echo "$S_HASH_NOTE"
-  f=$(ask "$S_HASH_ASK"); [ -z "$f" ] && return
+  f=$(ask "$S_HASH_ASK") || return $BACK; [ -z "$f" ] && return $BACK
   [ -f "$f" ] || { say "$S_HASH_NOFILE" "$f"; return; }
   sha256sum "$f"; md5sum "$f"; ls -l "$f"
 }
 
 b64() {
-  m=$(ask "$S_B64_MODE")
-  s=$(ask "$S_B64_TEXT")
+  m=$(ask "$S_B64_MODE") || return $BACK
+  s=$(ask "$S_B64_TEXT") || return $BACK
   if [ "$m" = 2 ]; then printf '%s' "$s" | base64 -d; echo; else printf '%s' "$s" | base64; fi
   echo "hex:"; printf '%s' "$s" | od -An -tx1 | tr -s ' '
 }
 
 json_fmt() {
-  f=$(ask "$S_JSON_ASK")
+  f=$(ask "$S_JSON_ASK") || return $BACK
   if [ -n "$f" ]; then jq . "$f"; else echo "$S_JSON_PASTE"; jq .; fi
 }
 
@@ -214,7 +215,7 @@ device() {
 
 ssh_host() {
   echo "$S_SSH_LIST"; grep -i '^Host ' ~/.ssh/config 2>/dev/null | awk '{print "  " $2}' || echo "$S_SSH_NONE"
-  h=$(ask "$S_SSH_ASK"); [ -z "$h" ] && return
+  h=$(ask "$S_SSH_ASK") || return $BACK; [ -z "$h" ] && return $BACK
   ssh -o ConnectTimeout=$T "$h"
 }
 
@@ -231,5 +232,6 @@ while true; do
     0|q|"") exit 0;;
     *) say "$S_BADKEY" "$k";;
   esac
-  pause
+  # Out of a question with Back or an empty answer: there is nothing to read, the menu comes at once.
+  [ $? = $BACK ] || pause
 done

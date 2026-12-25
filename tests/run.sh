@@ -94,7 +94,7 @@ echo '1 0' > "$W/state/rotation"; screen as-was; is "as-was: the owner's setting
 [ "$(uname)" != Darwin ] || { stub sed 'a=(); for x in "$@"; do a+=("$x"); [ "$x" != -i ] || a+=(""); done; exec /usr/bin/sed "${a[@]}"'; }
 mkdir -p "$W/u/home/.termux" "$W/u/usr/bin"; P=$W/u/home/.termux/termux.properties
 # shellcheck disable=SC2016
-base() { W=$W bash -c 'SHARED=.; . scripts/qin-host.sh; U=$W/u; KEEP=$U/home/.config/q; termux() { sh 2>&1; }; adb() { :; }; put() { cp "$1" "$U/usr/bin/$2"; }; '"$1" > "$W/out" || cat "$W/out"; }
+base() { W=$W bash -c 'SHARED=.; . scripts/qin-host.sh; U=$W/u; KEEP=$U/home/.config/q; PREFS=$W/u/prefs/p.xml; termux() { sh 2>&1; }; adb() { :; }; put() { cp "$1" "$U/usr/bin/$2"; }; '"$1" > "$W/out" || { echo "FAIL  settings of Termux: $1"; cat "$W/out"; F=1; }; }
 # shellcheck disable=SC1003
 mine() { printf '%s\n' '# extra-keys = no \' 'extra-keys-style = all' "extra-keys = [['ESC'], \\" " ['TAB']]" 'bell-character = ignore'; }
 mine > "$P"; base base_install
@@ -144,6 +144,9 @@ is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
 # --- qt: the T9 keyboard sends a letter for a digit, sometimes twice
 tool() { printf '%s\n\n0\n' "$1" | QT_LANG=en bash scripts/qt 2>/dev/null | grep -c '^== Device'; }
 is "qt: 9, w, ww, ьь open the same item, in any locale" "$(tool 9)$(tool w)$(tool ww)$(LC_ALL=C tool ьь)$(LC_ALL=en_US.UTF-8 tool ьь)" 11111
+stub dig 'exit 9'; stub clear ''
+# shellcheck disable=SC2016
+is "qt: a tool that failed is read before the menu comes, an empty answer is not" "$(for a in host ''; do printf '2\n%s\n\n0\n' "$a" | PATH=$W/bin:$PATH QT_LANG=en bash scripts/qt 2>&1 | grep -c 'Enter'; done | tr '\n' ' ')" "1 0 "
 
 # --- one list of apps in two places
 is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0
