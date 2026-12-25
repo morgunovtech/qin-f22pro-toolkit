@@ -3,6 +3,16 @@
 Everything this setup does is reversible. Run the `adb` commands from a
 computer with the phone connected (USB debugging on).
 
+## One command
+
+`./uninstall.sh` removes `qt`, the start screen and its script in `/data/adb`, and
+puts back the settings of Termux, the rotation and Private DNS as they were before the
+first install. If the games project is installed too, the start screen stays with it.
+Apps and Termux packages stay; the command names those the installer added.
+
+If the start screen came from version 1.5.0 or older, no record of earlier Termux
+settings exists: the two lines it had added are removed.
+
 ## Apps
 
 Each app is a normal install; remove with `adb uninstall <package>`:
@@ -10,7 +20,6 @@ Each app is a normal install; remove with `adb uninstall <package>`:
 | App | Package |
 |---|---|
 | Termux | `com.termux` |
-| Termux:Widget | `com.termux.widget` |
 | WiFiAnalyzer | `com.vrem.wifianalyzer` |
 | Binary Eye | `de.markusfisch.android.binaryeye` |
 | Markor | `net.gsantner.markor` |
@@ -22,13 +31,12 @@ Each app is a normal install; remove with `adb uninstall <package>`:
 | AirGuard | `de.seemoo.at_tracking_detection` |
 | BLE Radar | `f.cking.software` |
 
-IR Blaster (`org.nslabs.ir_blaster`), J2ME Loader (`ru.playsoftware.j2meloader`)
-and Magisk may have been there before — remove only if you added them.
+IR Blaster (`org.nslabs.ir_blaster`) and Magisk may have been there before — remove only if you added them.
 
 ## Termux packages and the `qt` menu
 
-- Packages added: `openssh dnsutils jq traceroute zip unzip nmap dialog`. Remove in
-  Termux: `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap dialog`.
+- Packages added: `openssh dnsutils jq traceroute zip unzip nmap`. Remove in
+  Termux: `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap`.
 - `qt` lives at `$PREFIX/bin/qt`. Remove: `rm $PREFIX/bin/qt` and delete the
   `qt — …` line (and `export QT_LANG=…`, if you added it) from `~/.bashrc`.
 - No `sshd` is ever started or enabled by this setup.
@@ -63,52 +71,23 @@ Remotes and macros live in the IR Blaster app's own data. Remove a remote
 ("More → Delete") or a macro ("Macros → Actions → delete") in the app, or
 uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
 
-## J2ME profiles
+## Start screen by hand
 
-- The default `QinQVGA` profile was tuned. To revert a profile, push your own
-  saved `config.json` back to
-  `/sdcard/Android/data/ru.playsoftware.j2meloader/files/templates/<Profile>/`.
-- Added profiles `Qin128x160`, `Qin176x220`, `Qin320x240` — remove the folders:
-  `adb shell rm -r /sdcard/Android/data/ru.playsoftware.j2meloader/files/templates/Qin128x160`
-  (and the same for the other two).
-
-## Neoclassic mode and copies of saved games
-
-- `qin.sh games --neo` — `scripts/qin.sh games --classic --apply` takes the filter
-  off every game. The settings each run replaced are in `backup/<date>-games/`.
-  The files themselves: remove `qin*` from `shaders/` in
-  `/sdcard/Android/data/ru.playsoftware.j2meloader/files/`.
-- `qin.sh saves install` — stop the script and remove it:
-  `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`.
-  The copies stay in `Documents/j2me-saves`; delete them yourself if you do not
-  need them.
-
-## Start screen
-
-`scripts/qin.sh start remove`, before you remove the games menu. By hand:
-
-- `adb shell "su -c 'rm /data/adb/service.d/qin-start-boot.sh'"`: Termux no longer
-  opens after a reboot.
-- In Termux: `rm $PREFIX/bin/qin-start ~/.hushlogin` (the second one brings back
-  Termux's greeting; keep it if it was yours), and delete the line that ends with
-  `# qin-start` from `~/.bashrc`.
-
-## Games menu on the phone
-
-- In Termux: `rm $PREFIX/bin/games $PREFIX/bin/qin-root.sh ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
-- From a computer: `adb shell "su -c 'rm -r /data/adb/j2me-menu'"`. This also
-  removes the settings the menu had replaced (`state/previous`): copy them first if
-  you want them back.
-- In `~/.termux/termux.properties` delete the lines
-  `hide-soft-keyboard-on-startup = true` and
+- `adb shell "su -c 'rm -r /data/adb/service.d/qin-start-boot.sh /data/adb/qin-start'"`:
+  Termux no longer opens after a reboot.
+- In Termux: `rm $PREFIX/bin/qin-start $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
+  brings back Termux's greeting; keep it if it was yours), and delete the line that ends
+  with `# qin-start` from `~/.bashrc`.
+- In `~/.termux/termux.properties` delete `hide-soft-keyboard-on-startup = true` and
   `disable-terminal-session-change-toast = true`, unless you had set them yourself.
-- Take the icon off the home screen, if you made one, and in Magisk → Superuser switch Termux off.
-- If `qin.sh games` was cut off half-way, `/data/adb/j2me-set.run*` may be left; it
-  holds the settings that run replaced.
+- In Magisk → Superuser switch Termux off.
+
+Games: `docs/ROLLBACK.md` of
+[ultimate-java-gaming-machine](https://github.com/morgunovtech/ultimate-java-gaming-machine).
 
 ## Settings touched during setup
 
-- **Private DNS** was set to `hostname` / `dns.adguard-dns.com`. Turn off:
+- **Private DNS** with `--dns` is set to `hostname` / `dns.adguard-dns.com`. Turn off:
   `adb shell settings put global private_dns_mode off && adb shell settings delete global private_dns_specifier`.
 - **`stay_on_while_plugged_in`** was returned to `0`.
 - **USB debugging** — turn it off yourself: Settings → Developer options → USB

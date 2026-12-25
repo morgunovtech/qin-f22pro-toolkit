@@ -1,0 +1,13 @@
+# Apps the installer puts on the phone, each from its own source. Columns are separated by one tab:
+# package	name	version	source	SHA-256
+com.termux	Termux	0.118.3	https://github.com/termux/termux-app/releases/download/v0.118.3/termux-app_v0.118.3+github-debug_arm64-v8a.apk	72fdb596045116bf5ba1b5bdf5b26fddb9acc0bd074ad9f2da9eb0ae85e83a4e
+com.vrem.wifianalyzer	WiFiAnalyzer	3.3.1	https://github.com/VREMSoftwareDevelopment/WiFiAnalyzer/releases/download/V3.3.1-F-DROID/WiFiAnalyzer-3.3.1.apk	b3917f510a8658e0279efdde33adc22bc14bd40a6c068e74ea187dc385370739
+de.markusfisch.android.binaryeye	Binary Eye	1.77.4	https://github.com/markusfisch/BinaryEye/releases/download/1.77.4/app-release.apk	0f7f77b6a04154180ccfe35b72cd926edb4f271ee3a987810bf70fcd847d36c2
+net.gsantner.markor	Markor	2026.10.0	https://github.com/gsantner/markor/releases/download/v2026.10.0/net.gsantner.markor-v164-2026.10.0-flavorDefault-release.apk	c105bf5cc9530f7486b984323a185c17086b459a56ec936a5990ceb8da3d8440
+com.github.catfriend1.syncthingfork	Syncthing-Fork	2.2.0.2	https://github.com/researchxxl/syncthing-android/releases/download/v2.2.0.2/com.github.catfriend1.syncthingfork_release_v2.2.0.2_arm64-v8a.apk	8eebab610dfd6c3428aa7f1e8996c47e49c2006a8dd5782d6d3b9987ca0605b1
+org.nslabs.ir_blaster	IR Blaster	3.5.0	https://github.com/iodn/android-ir-blaster/releases/download/v3.5.0/irblaster-arm64-v8a-release.apk	4485db6f8f9aa7b38463336afd0291880efdcfb1be592807d4f3e27d0a7e38dd
+com.android.gpstest	GPSTest	3.11.0	https://github.com/barbeau/gpstest/releases/download/v3.11.0/googleRelease-v3.11.0.apk	d58e10d903e1cbf82375ef4383ec05ebb7867481d1c9f76e8002cc8c64545e8e
+com.fr3ts0n.ecu.gui.androbd	AndrOBD	V3.0.2	https://f-droid.org/repo/com.fr3ts0n.ecu.gui.androbd_30002.apk	9157d4e78a10b8b6c61e04ceda13c00fe48b6e2475b7457c9c00135ccb5d3618
+com.emanuelef.remote_capture	PCAPdroid	2.0.5	https://github.com/emanuele-f/PCAPdroid/releases/download/v2.0.5/PCAPdroid_v2.0.5.apk	3568ed4b172269e23f0e22930ef49f15bb98816c1411cceddfae5765a1b383b7
+de.seemoo.at_tracking_detection	AirGuard	3.1.4	https://f-droid.org/repo/de.seemoo.at_tracking_detection_70.apk	857369a0e4cb1c0f840a66fa5ff920af05a6d096c1fdb94272051e986fbe10ea
+f.cking.software	BLE Radar	0.32.1-beta	https://f-droid.org/repo/f.cking.software_1708536381.apk	6a5b554983b3a10394ff772b3b5d370ddadb869d7230b89393ce749239db288d

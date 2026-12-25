@@ -1,0 +1,41 @@
+#!/bin/bash
+# Checks that need no phone: downloads, the check of the phone, the list on the start screen.
+cd "$(dirname "$0")/.." || exit 1
+W=$(mktemp -d) || exit 1
+mkdir "$W/bin"
+F=0
+is() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', want '$3'"; F=1; fi; }
+stub() { printf '#!/bin/bash\n%s\n' "$2" > "$W/bin/$1"; chmod +x "$W/bin/$1"; }
+export PATH="$W/bin:$PATH"
+
+# --- a download is used only when it is the file that was tested
+# shellcheck disable=SC2016
+stub curl 'while [ $# -gt 0 ]; do [ "$1" != -o ] || { shift; printf app > "$1"; }; shift; done'
+good=$(printf app | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)
+# shellcheck disable=SC2030,SC2031,SC1091
+try() { ( SHARED=$PWD; . "$SHARED/scripts/qin-host.sh"; fetch https://example.org/a.apk "$1" "$W/$2.apk" >/dev/null; echo $? ); }
+is "right SHA-256" "$(try "$good" right) $(cat "$W/right.apk")" "0 app"
+is "wrong SHA-256: refused, no file" "$(try "${good/?/x}" wrong) $([ -e "$W/wrong.apk" ] || echo none)" "1 none"
+
+# --- not the phone this was made for: nothing is done
+phone() { stub adb "echo \"\$*\" >> $W/log; case \"\$*\" in devices) printf 'List\nx\tdevice\n$3';; *product.model) echo '$1';; *version.sdk) echo '$2';; esac"; : > "$W/log"; ./install.sh > "$W/out"; echo "$? $(grep -cE 'push|install|su|run-as' "$W/log")"; }
+is "another model" "$(phone Pixel 31)" "2 0"
+is "another Android" "$(phone F22Pro 33)" "2 0"
+is "two phones" "$(phone F22Pro 31 'y\tdevice\n')" "2 0"
+
+# --- the start screen shows what is installed
+mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
+stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
+start() { rm -f "$W/bin/games" "$W/bin/qt"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-4]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
+is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command line,"
+is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
+is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
+
+# --- one list of apps in two places
+is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0
+while IFS=$'\t' read -r p name _ _ sum; do
+  case $p in '#'*) continue;; esac
+  grep -q "$sum" docs/APPS.md || { echo "FAIL  docs/APPS.md has another SHA-256 for $name"; F=1; }
+done < config/apps.tsv
+rm -r "${W:?}"
+exit $F
