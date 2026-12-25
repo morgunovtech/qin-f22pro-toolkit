@@ -1,0 +1,80 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# qin-start — the first screen of the phone: games, tools, plain Android or the command line, by one key.
+# `scripts/qin.sh start install` puts it into Termux, calls it from ~/.bashrc and opens Termux after a reboot.
+# Ends with 0 when Termux has done its part and may close, with 3 for the command line.
+# shellcheck source=scripts/qin-root.sh
+. "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SET, SYS, root
+WAIT=${QIN_START_WAIT:-300}   # nobody pressed anything: leave for Android, and the screen may turn again
+export LANG=${LANG:-en_US.UTF-8}
+# This runs before the rest of ~/.bashrc, where README tells to set the language.
+if [ -z "$QT_LANG" ]; then
+  QT_LANG=$(sed -n "s/^ *export QT_LANG=[\"']\{0,1\}\([a-z]*\).*/\1/p" ~/.bashrc 2>/dev/null | tail -1)
+  [ -z "$QT_LANG" ] || export QT_LANG
+fi
+
+ITEMS=('Games' 'Tools' 'Plain Android' 'Command line'); HINT='A digit, or arrows and OK'
+case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
+ITEMS=('Игры' 'Инструменты' 'Обычный Android' 'Командная строка'); HINT='Цифра или стрелки и OK'
+export QT_LANG=ru;;
+esac
+
+# On its side Termux loses the keys, so the screen stays upright while this is open (j2me-set.sh says how).
+home() {
+  root -c "$SYS/am start -a android.intent.action.MAIN -c android.intent.category.HOME" >/dev/null ||
+    am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1
+}
+# leave — nobody pressed anything. Whoever went on to another app, or to another Termux session, stays there.
+leave() {
+  [ "$(root -c "$SYS/ls -ln /dev/pts | grep -c ' $UID '")" != 1 ] || ! root -c "$SYS/dumpsys window | grep -q 'mCurrentFocus.* com.termux/'" || home
+  exit 0
+}
+trap 'printf "\033[?25h"' EXIT; trap 'exit 0' HUP TERM INT
+
+# Drawn over itself: wiping the screen for every arrow makes it blink.
+draw() {
+  local i
+  printf '\033[?25l\033[H\n\n'
+  for i in "${!ITEMS[@]}"; do
+    if [ "$i" = "$at" ]; then printf '  \033[7m %s  %s \033[0m\033[K\n\n' $((i+1)) "${ITEMS[i]}"; else printf '   %s  %s\033[K\n\n' $((i+1)) "${ITEMS[i]}"; fi
+  done
+  printf '\n  %s\n' "$HINT"
+}
+
+# choose — sets `at`. The phone's T9 keyboard turns a short press of a digit into the first letter on that key.
+choose() {
+  local k rest left=$WAIT
+  while :; do
+    # The terminal changes its size a moment after the screen turns or the keyboard goes: draw again then.
+    [ "$size" = "$(stty size)" ] || { size=$(stty size); clear; draw; }
+    IFS= read -rsn1 -t 1 k || { left=$((left-1)); [ $left -gt 0 ] || return 1; continue; }
+    left=$WAIT
+    case $k in
+      '') return 0;;
+      $'\033') IFS= read -rsn2 -t 0.2 rest
+        case $rest in '[A'|OA) at=$(( (at+3)%4 )); draw;; '[B'|OB) at=$(( (at+1)%4 )); draw;; esac;;
+      1|,|.) at=0; return 0;;
+      2|[abcABC]|а|б|в|г|А|Б|В|Г) at=1; return 0;;
+      3|[defDEF]|д|е|ж|з|Д|Е|Ж|З) at=2; return 0;;
+      4|[ghiGHI]|и|й|к|л|И|Й|К|Л) at=3; return 0;;
+    esac
+  done
+}
+
+at=0; size=''
+root_open
+while :; do
+  # Every time: another Termux session that closed has let the screen turn again.
+  root "$SET" upright >/dev/null
+  choose || leave
+  # The list stays on the screen until the next thing is drawn: no black screen in between.
+  case $at in
+    0) QIN_START=1 games
+      case $? in 10) exit 0;; 11) leave;; esac   # 10: a game is on the screen; 11: nobody pressed anything
+      draw;;
+    1) # T9 sends the letter once more when its time for another press is over; qt must not take it for an answer.
+      while IFS= read -rsn1 -t 0.9 _; do :; done
+      root "$SET" no-keyboard >/dev/null; clear; printf '\033[?25h'; qt; clear; draw;;
+    2) home; exit 0;;
+    3) clear; exit 3;;
+  esac
+done

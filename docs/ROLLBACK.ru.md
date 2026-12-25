@@ -10,6 +10,7 @@
 | Приложение | Пакет |
 |---|---|
 | Termux | `com.termux` |
+| Termux:Widget | `com.termux.widget` |
 | WiFiAnalyzer | `com.vrem.wifianalyzer` |
 | Binary Eye | `de.markusfisch.android.binaryeye` |
 | Markor | `net.gsantner.markor` |
@@ -26,8 +27,8 @@ IR Blaster (`org.nslabs.ir_blaster`), J2ME Loader (`ru.playsoftware.j2meloader`)
 
 ## Пакеты Termux и меню `qt`
 
-- Поставлены: `openssh dnsutils jq traceroute zip unzip nmap`. Убрать в Termux:
-  `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap`.
+- Поставлены: `openssh dnsutils jq traceroute zip unzip nmap dialog`. Убрать в Termux:
+  `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap dialog`.
 - `qt` лежит в `$PREFIX/bin/qt`. Убрать: `rm $PREFIX/bin/qt` и строку `qt — …`
   (и `export QT_LANG=…`, если добавляли) из `~/.bashrc`.
 - `sshd` этой настройкой не запускается и не включается.
@@ -80,6 +81,29 @@ scripts/qin.sh restore-launcher --apply
 - `qin.sh saves install` — остановить скрипт и удалить его:
   `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`.
   Копии останутся в `Documents/j2me-saves`; удалите их сами, если не нужны.
+
+## Стартовый экран
+
+`scripts/qin.sh start remove`, до удаления меню игр. Вручную:
+
+- `adb shell "su -c 'rm /data/adb/service.d/qin-start-boot.sh'"`: Termux больше не
+  открывается после перезагрузки.
+- В Termux: `rm $PREFIX/bin/qin-start ~/.hushlogin` (второе возвращает приветствие
+  Termux; оставьте, если файл был ваш) и удалите из `~/.bashrc` строку, которая
+  кончается на `# qin-start`.
+
+## Меню игр на телефоне
+
+- В Termux: `rm $PREFIX/bin/games $PREFIX/bin/qin-root.sh ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
+- С компьютера: `adb shell "su -c 'rm -r /data/adb/j2me-menu'"`. Вместе с этим
+  удалятся и настройки, которые меню заменило (`state/previous`): если они нужны,
+  сначала скопируйте их.
+- В `~/.termux/termux.properties` удалите строки
+  `hide-soft-keyboard-on-startup = true` и
+  `disable-terminal-session-change-toast = true`, если не задавали их сами.
+- Уберите значок с главного экрана, если делали его, а в Magisk → Superuser выключите Termux.
+- Если `qin.sh games` прервали на середине, может остаться `/data/adb/j2me-set.run*`:
+  там настройки, которые заменил тот запуск.
 
 ## Настройки, которые меняли на сессию
 

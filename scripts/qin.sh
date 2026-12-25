@@ -6,12 +6,15 @@
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db
 #   qin.sh games [--apply]    set up J2ME Loader for each game: size, full screen, speed (dry-run unless --apply)
 #   qin.sh games --neo [--apply]       the same plus a picture filter; --classic takes it off
+#   qin.sh menu install       the games menu on the phone itself: no computer needed (root, Termux)
+#   qin.sh start install      the start screen: Termux opens after a reboot with games, tools or Android; start remove
 #   qin.sh bench [seconds]    frames per second and processor load of the J2ME game on screen now
 #   qin.sh saves install      put automatic copies of game saves on the phone (root); they go to Documents/j2me-saves
 #   qin.sh saves [now]        list the copies, or make one now
 #   qin.sh saves restore FILE [GAME]   put back every game in the copy, or one
 # Never flashes, resets, uninstalls or changes security settings. No secrets are copied.
 set -u
+ICON=Игры  # the name under the menu's icon
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
 APPLY=0; [ "${2:-}" = --apply ] && APPLY=1
@@ -38,9 +41,10 @@ preflight() {
   [ "$m" = F22Pro ] || { echo "this is '$m', not the Qin F22Pro — stopping"; exit 2; }
 }
 
-PKGS="com.termux com.vrem.wifianalyzer de.markusfisch.android.binaryeye net.gsantner.markor com.github.catfriend1.syncthingfork org.nslabs.ir_blaster ru.playsoftware.j2meloader de.kai_morich.simple_usb_terminal com.android.gpstest com.fr3ts0n.ecu.gui.androbd com.emanuelef.remote_capture de.seemoo.at_tracking_detection f.cking.software"
+PKGS="com.termux com.termux.widget com.vrem.wifianalyzer de.markusfisch.android.binaryeye net.gsantner.markor com.github.catfriend1.syncthingfork org.nslabs.ir_blaster ru.playsoftware.j2meloader de.kai_morich.simple_usb_terminal com.android.gpstest com.fr3ts0n.ecu.gui.androbd com.emanuelef.remote_capture de.seemoo.at_tracking_detection f.cking.software"
 apk_for() { case $1 in
   com.termux) echo apk/termux-app_v0.118.3+github-debug_arm64-v8a.apk;;
+  com.termux.widget) echo apk/termux-widget-app_v0.15.0+github.debug.apk;;
   com.vrem.wifianalyzer) echo apk/WiFiAnalyzer-3.3.1.apk;;
   de.markusfisch.android.binaryeye) echo apk/BinaryEye-1.77.4.apk;;
   net.gsantner.markor) echo apk/net.gsantner.markor-v164-2026.10.0-flavorDefault-release.apk;;
@@ -67,9 +71,12 @@ check() {
   for t in QinQVGA Qin128x160 Qin176x220 Qin320x240; do adb shell "[ -f $J/templates/$t/config.json ]" && ok "$t" || bad "profile $t"; done
   echo "== termux qt"
   adb shell run-as com.termux /system/bin/sh -c "'[ -x /data/data/com.termux/files/usr/bin/qt ]'" && ok "qt installed" || bad "qt missing"
+  echo "== games menu"
+  adb shell run-as com.termux /system/bin/sh -c "'[ -x /data/data/com.termux/files/usr/bin/games ]'" && ok "games menu installed" || echo "  note  no games menu (qin.sh menu install)"
+  adb shell run-as com.termux /system/bin/sh -c "'[ -x /data/data/com.termux/files/usr/bin/qin-start ]'" && ok "start screen installed" || echo "  note  no start screen (qin.sh start install)"
   echo "== home screen"
-  n=$(adb shell su -c "'grep -c simple_usb_terminal /data/data/com.android.launcher3/databases/launcher_4_by_4.db'" 2>/dev/null | tr -d '\r')
-  [ "${n:-0}" -ge 1 ] 2>/dev/null && ok "tools on home screen" || echo "  ?     home layout not readable (phone locked?)"
+  n=$(adb shell su -c "'grep -c com.termux /data/data/com.android.launcher3/databases/launcher_4_by_4.db'" 2>/dev/null | tr -d '\r')
+  [ "${n:-0}" -ge 1 ] 2>/dev/null && ok "Termux on the home screen" || echo "  ?     home layout not readable (phone locked?)"
   echo "== result: $FAIL missing"
 }
 
@@ -124,85 +131,8 @@ restore_launcher() {
   run "adb push $f /data/local/tmp/l.db >/dev/null && adb shell su -c \"'am force-stop com.android.launcher3; D=/data/data/com.android.launcher3/databases; O=\\\$(stat -c %u:%g \\\$D); cp /data/local/tmp/l.db \\\$D/launcher_4_by_4.db; rm -f \\\$D/launcher_4_by_4.db-journal; chown \\\$O \\\$D/launcher_4_by_4.db; chmod 660 \\\$D/launcher_4_by_4.db; restorecon \\\$D/launcher_4_by_4.db; rm /data/local/tmp/l.db'\" && adb shell input keyevent KEYCODE_HOME"
 }
 
-# Screens J2ME games were made for. 128x128 is left out: it is also the usual 3D texture size.
-SCREENS=" 128x160 132x176 176x208 176x220 208x208 208x320 240x320 320x240 240x400 400x240 240x432 352x416 416x352 360x640 640x360 480x640 640x480 480x800 800x480 "
-
-# game_size CONF JAR — print "WxH reason"; nothing when the files do not tell.
-game_size() {
-  # The size the game was drawn for. Nokia's Target-Display-Size (what the phone stretches it to) is not used.
-  for k in Nokia-MIDlet-Original-Display-Size MIDlet-Screen-Size SEMC-Screen-Size; do
-    s=$(grep -iE "^$k *:" "$1" 2>/dev/null | head -1 | sed -nE 's/^[^:]*:[^0-9]*([1-9][0-9]{1,3})[^0-9]+([1-9][0-9]{1,3})([^0-9].*)?$/\1x\2/p')
-    [ -n "$s" ] && { echo "$s manifest"; return; }
-  done
-  # Bytes 16-23 of a PNG are its width and height. The most frequent screen-sized picture wins; a tie tells nothing.
-  unzip -Z1 "$2" 2>/dev/null | grep -iE '^[^-].*\.png$' | while IFS= read -r f; do
-    f=$(printf '%s' "$f" | sed 's/[][*?\\]/\\&/g')  # unzip reads a name as a pattern
-    unzip -p "$2" "$f" </dev/null 2>/dev/null | od -An -tu1 -j16 -N8 2>/dev/null | awk 'NF==8 {print ((($1*256+$2)*256+$3)*256+$4) "x" ((($5*256+$6)*256+$7)*256+$8)}'
-  done | awk -v ok="$SCREENS" 'index(ok, " " $1 " ") {c[$1]++}
-    END {for (k in c) if (c[k]>m) {m=c[k]; b=k; t=0} else if (c[k]==m) t=1
-         if (m && !t) print b, m " full-screen picture(s)"}'
-}
-
 # sq TEXT — quote for the phone's shell (game names have spaces and apostrophes).
 sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
-
-# known NAME COLUMN — a line of config/j2me-games.tsv: 2 = size, 3 = settings of its own (KEY=VALUE, comma-separated).
-known() { awk -F '\t' -v g="$1" -v c="$2" '!/^#/ && $1 == g {print $c; exit}' config/j2me-games.tsv; }
-
-# tune CONF W H EXTRA — KEY=VALUE lines: the settings that measured best on this phone (docs/J2ME.md).
-tune() {
-  # On its side only when the game says so: otherwise the keypad is turned against the picture.
-  o=2; [ "$2" -gt "$3" ] && grep -qiE '^Nokia-MIDlet-App-Orientation *: *landscape' "$1" 2>/dev/null && o=3
-  # The game's own values come last and win; each setting is printed once.
-  { printf '%s\n' "ScreenWidth=$2" "ScreenHeight=$3" "Orientation=$o" ScreenScaleType=2 ScreenKeepAspectRatio=false GraphicsMode=1 FpsLimit=30
-    printf '%s\n' "$4" | tr ',' '\n' | grep .
-  } | awk -F= '{v[$1]=$2} END {for (k in v) print k "=" v[k]}'
-}
-
-# neo_files — the filters go to the phone.
-neo_files() {
-  [ $APPLY = 1 ] || return 0
-  adb shell "mkdir -p $J/shaders" </dev/null >/dev/null 2>&1
-  adb push config/j2me-shaders/. "$J/shaders/" >/dev/null 2>&1 </dev/null && ok "picture filters" || { bad "picture filters — not copied"; return 1; }
-}
-
-# look DEX EXCEPTION — the filter for a game: smooth outlines for drawn pictures, plain smoothing for 3D.
-look() { case ",$2," in *,sharp,*) echo sharp;; *,smooth,*) echo smooth;; *,soft,*) echo soft;; *,none,*) echo none;; *) grep -qE 'microedition/m3g|mascotcapsule/micro3d' "$1" && echo soft || echo smooth;; esac; }
-
-# no_shader CONF [ANY] — config.json on one line without its "Shader" block: ours (qin-*), or anyone's with ANY.
-# Counts brackets, because a shader with settings has blocks inside; fails when the brackets do not add up.
-no_shader() {
-  tr -d '\r\n' < "$1" | awk -v any="${2:-}" '{
-    s=$0; i=match(s, /,? *"Shader": *\{/)
-    if (i) {
-      d=0; q=0; e=0
-      for (j=i+RLENGTH-1; j<=length(s); j++) {
-        c=substr(s, j, 1)
-        if (q) {if (c == "\\") j++; else if (c == "\"") q=0; continue}
-        if (c == "\"") q=1; else if (c == "{") d++; else if (c == "}" && --d == 0) {e=j; break}
-      }
-      if (!e) exit 1
-      b=substr(s, i, e-i+1)
-      if (any != "" || b ~ /"fragment": *"qin-/) {s=substr(s, 1, i-1) substr(s, e+1); sub(/^ *\{ *,/, "{", s)}
-    }
-    printf "%s", s; ok=1} END {exit !ok}'
-}
-
-# dress CONF FILTER [SMOOTHING] — rewrites the filter in a config.json, the rest stays as it is.
-# "none" takes off this toolkit's filters only. SMOOTHING is the game's own ScreenFilter, which wins.
-dress() {
-  x=""; any=yes; [ "$2" != none ] || any=""
-  case $2 in
-    sharp) x=',"Shader":{"fragment":"qin-sharp.fsh","vertex":"qin.vsh","name":"Qin: Clean pixels","author":"qin-f22pro-toolkit"}';;
-    smooth) x=',"Shader":{"fragment":"qin-smooth.fsh","vertex":"qin.vsh","name":"Qin: Smooth outlines","author":"qin-f22pro-toolkit"}';;
-  esac
-  linear=false; case $2 in sharp|soft) linear=true;; esac; linear=${3:-$linear}
-  no_shader "$1" "$any" > "$1.bare" || return 1
-  [ -z "$x" ] || grep -q '} *$' "$1.bare" || return 1
-  sed -E 's/("ScreenFilter": *)(true|false)/\1'"$linear"'/' "$1.bare" | sed -E "s|\} *\$|$x}|"
-}
-
-conf_val() { sed -nE "s/.*\"$2\": *([0-9]+|true|false).*/\1/p" "$1" | head -1; }
 
 bench() {
   n=${1:-10}; case $n in *[!0-9]*|0|"") echo "seconds must be a number"; exit 2;; esac
@@ -216,112 +146,154 @@ bench() {
       END {if (c == "") exit 1; if (f == "") print "  the picture did not change"; else printf "  %.0f frames per second\n", f; print "  processor: " c "% of one core of eight"}' || bad "the phone did not answer"
 }
 
+# root — runs the commands on stdin as root on the phone.
+root() { adb shell su 2>&1 | tr -d '\r'; }
+
+# The script that decides the settings of the games, and what it reads: the same files for `games` and for the menu.
+SET_FILES="scripts/j2me-set.sh config/j2me-games.tsv config/j2me-templates config/j2me-shaders"
+sums() { find scripts/j2me-set.sh config -type f -exec "$@" {} + | sort | "$@" | cut -d' ' -f1; }
+
+# send_set DIR — puts them into DIR on the phone; fails when they did not arrive whole.
+# A DIR with "state" was left by a run that was cut short: previous settings are in it, so it is set aside.
+send_set() {
+  t=$(mktemp -d) || return 1
+  # shellcheck disable=SC2086
+  tar -cf - $SET_FILES | tar -xf - -C "$t"
+  want=$(cd "$t" && export LC_ALL=C && sums shasum -a 256)
+  (cd "$t" && COPYFILE_DISABLE=1 tar -cf j2me-set.tar scripts config) && adb push "$t/j2me-set.tar" /data/local/tmp/j2me-set.tar >/dev/null 2>&1 </dev/null
+  rm -rf "$t"
+  got=$(root <<EOF
+umask 077; [ ! -d $1/state ] || { k=$1-\$(date +%Y-%m-%d_%H%M%S); [ ! -e \$k ] && mv $1 \$k; } || { echo "settings of an interrupted run could not be set aside"; exit 1; }; rm -rf $1; mkdir -p $1 && cd $1 && tar -xf /data/local/tmp/j2me-set.tar && chown -R 0:0 . && chmod 700 scripts/j2me-set.sh
+rm -f /data/local/tmp/j2me-set.tar
+export LC_ALL=C; $(declare -f sums)
+sums sha256sum
+EOF
+)
+  [ "$(printf '%s\n' "$got" | tail -1)" = "$want" ] || { bad "the script did not reach the phone whole: $got"; return 1; }
+}
+
 games() {
   if [ $APPLY = 1 ]; then echo "== games (APPLY)"; else echo "== games (dry-run; add --apply)"; fi
-  command -v unzip >/dev/null || { echo "unzip not found"; exit 2; }
-  T=$(mktemp -d) || exit 1
-  trap 'rm -rf "$T"' EXIT
-  # "end" proves the phone answered: an empty list and a lost connection must not look the same.
-  adb shell "[ ! -e $J ] || [ ! -d $J/converted ] || ls -1 $J/converted && echo end" 2>/dev/null </dev/null | tr -d '\r' > "$T/all"
-  [ "$(tail -1 "$T/all")" = end ] || { bad "list of games — not readable"; return; }
-  sed '$d' "$T/all" > "$T/list"
-  [ -s "$T/list" ] || { echo "  no games installed in J2ME Loader"; return; }
-  SAVED="$ROOT/backup/$(date +%Y-%m-%d_%H%M%S)-games"
-  [ "$MODE" != neo ] || neo_files || return
-  while IFS= read -r g <&3; do
-    rm -f "$T/res.jar" "$T/conf" "$T/old" "$T/new" "$T/back"
-    adb pull "$J/converted/$g/res.jar" "$T/res.jar" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
-    adb pull "$J/converted/$g/converted.dex.conf" "$T/conf" >/dev/null 2>&1 </dev/null
-    c=$(sq "$J/configs/$g")
-    now="no settings yet"
-    case $(adb shell "[ -e $c/config.json ] && echo yes || echo no" 2>/dev/null </dev/null | tr -d '\r') in
-      no) ;;
-      yes) adb pull "$J/configs/$g/config.json" "$T/old" >/dev/null 2>&1 </dev/null; [ -s "$T/old" ] || { bad "$g — its settings are not readable, left as is"; continue; };;
-      *) bad "$g — the phone did not answer, left as is"; continue;;
-    esac
-    [ -s "$T/old" ] && now="$(conf_val "$T/old" ScreenWidth)x$(conf_val "$T/old" ScreenHeight)"
-    name=$(sed -nE 's/^MIDlet-Name *: *//p' "$T/conf" 2>/dev/null | head -1 | tr -d '\r' | sed 's/ *$//'); [ -n "$name" ] || name=$g
-    found=$(known "$name" 2); [ -n "$found" ] && found="$found checked on the phone"
-    [ -n "$found" ] || found=$(game_size "$T/conf" "$T/res.jar"); size=${found%% *}; why=${found#* }
-    if [ -z "$size" ]; then
-      # Most keypad games were drawn for 240x320; many keep their pictures packed, so the file tells nothing.
-      if [ -s "$T/old" ]; then size=$now; why="size unknown, kept"; else size=240x320; why="size unknown, the usual one — look at the picture"; fi
-    fi
-    w=${size%x*}; h=${size#*x}
-    if [ -s "$T/old" ]; then src="$T/old"
-    else
-      min=$w; [ "$h" -lt "$min" ] && min=$h
-      if [ "$min" -lt 176 ]; then t=Qin128x160; elif [ "$min" -lt 240 ]; then t=Qin176x220; elif [ "$w" -gt "$h" ]; then t=Qin320x240; else t=QinQVGA; fi
-      # The phone's copy of the profile first: it may carry the owner's own changes.
-      adb pull "$J/templates/$t/config.json" "$T/tpl" >/dev/null 2>&1 </dev/null || cp "config/j2me-templates/$t/config.json" "$T/tpl"
-      src="$T/tpl"
-    fi
-    own_set=$(known "$name" 3 | tr -d ' \r')
-    wrong=$(printf '%s\n' "$own_set" | tr ',' '\n' | grep . | grep -vE '^[A-Za-z0-9]+=(true|false|[0-9]+)$' | tr '\n' ' ')
-    [ -z "$wrong" ] || { bad "$g — not understood in config/j2me-games.tsv: ${wrong% }; left as is"; continue; }
-    tune "$T/conf" "$w" "$h" "$own_set" > "$T/want"
-    cp "$src" "$T/new"; changed=""; lost=""
-    while IFS='=' read -r k v; do
-      was=$(conf_val "$T/new" "$k")
-      [ -n "$was" ] || { lost="$lost $k"; continue; }
-      [ "$was" = "$v" ] && continue
-      changed="$changed $k ${was}→${v},"
-      sed -E "s/(\"$k\": *)([0-9]+|true|false)/\\1$v/" "$T/new" > "$T/step" && mv "$T/step" "$T/new"
-    done < "$T/want"
-    [ -z "$lost" ] || { bad "$g — settings file not understood (no$lost)"; continue; }
-    if [ -n "$MODE" ]; then
-      f=none; own_look=$(known "$name" 4 | tr -d ' \r')
-      if [ "$MODE" = neo ]; then
-        adb pull "$J/converted/$g/converted.dex" "$T/dex" >/dev/null 2>&1 </dev/null || { bad "$g — game files not readable"; continue; }
-        f=$(look "$T/dex" "$own_look")
-      fi
-      own_smooth=$(printf '%s\n' "$own_set" | tr ',' '\n' | sed -n 's/^ScreenFilter=//p' | tail -1)
-      dress "$T/new" "$f" "$own_smooth" > "$T/step" || { bad "$g — its filter settings are not understood, left as is"; continue; }
-      cmp -s "$T/step" "$T/new" || { changed="$changed $MODE: picture $f,"; mv "$T/step" "$T/new"; }
-    fi
-    changed=${changed# }; changed=${changed%,}
-    [ -s "$T/old" ] && [ -z "$changed" ] && { ok "$g $size ($why)"; continue; }
-    if [ $APPLY = 0 ]; then echo "  would $g: $size ($why): ${changed:-new settings}"; continue; fi
-    if [ -s "$T/old" ]; then
-      { mkdir -p "$SAVED/$g" && cp "$T/old" "$SAVED/$g/config.json"; } || { bad "$g — old settings not saved, left as is"; continue; }
-      adb shell "cat > $c/config.json" < "$T/new"
-    else
-      own=$(adb shell stat -c %u:%g "$J/converted" 2>/dev/null </dev/null | tr -d '\r')
-      is_owner "$own" || { bad "$g — owner of $J unreadable ('$own')"; continue; }
-      adb shell "mkdir -p $c && cat > $c/config.json" < "$T/new"
-      # Root only hands the new folder to J2ME Loader. The name goes in on stdin, not through a second quoting.
-      printf 'chown -R %s %s && chmod 2770 %s && chmod 660 %s/config.json\n' "$own" "$c" "$c" "$c" | adb shell su >/dev/null 2>&1
-      if [ "$(adb shell "stat -c %u:%g $c/config.json" 2>/dev/null </dev/null | tr -d '\r')" != "$own" ]; then
-        # Only what was made a moment ago: this game had no settings.
-        left=$(adb shell "rm -f $c/config.json; rmdir $c; [ -e $c ] || echo gone" 2>/dev/null </dev/null | tr -d '\r')
-        [ "$left" = gone ] && left="nothing left behind" || left="delete configs/$g in the app's folder by hand"
-        bad "$g — could not hand the settings to J2ME Loader (root refused?), $left"; continue
-      fi
-    fi
-    adb pull "$J/configs/$g/config.json" "$T/back" >/dev/null 2>&1 </dev/null
-    if cmp -s "$T/new" "$T/back"; then ok "$g: $size ($why): ${changed:-new settings}"; else bad "$g — not written"; fi
-  done 3< "$T/list"
-  [ -d "$SAVED" ] && echo "  previous settings: ${SAVED#"$ROOT"/}"
+  # Sent for this one run: the settings always follow this checkout, whatever the phone has.
+  D=/data/adb/j2me-set.run
+  send_set $D || return
+  cmd="J2ME_STATE=$D/state sh $D/scripts/j2me-set.sh set"; [ -z "$MODE" ] || cmd="$cmd --$MODE"; [ $APPLY = 0 ] || cmd="$cmd --apply"
+  # "end CODE" proves the phone answered to the last: a lost connection must not look like success.
+  root <<EOF > "$TMP/out"
+$cmd </dev/null; echo end \$?
+[ ! -d $D/state/previous ] || { cd $D/state/previous && tar -cf /data/local/tmp/j2me-previous.tar . && chmod 644 /data/local/tmp/j2me-previous.tar; }
+EOF
+  sed '/^end [0-9]*$/d' "$TMP/out"
+  case $(grep '^end [0-9]*$' "$TMP/out" | tail -1) in
+    "end 0") ;;
+    "end "*) FAIL=$(grep -c '^  MISS' "$TMP/out"); [ "$FAIL" -gt 0 ] || FAIL=1;;
+    *) bad "the phone stopped answering; previous settings: $D/state/previous"; return;;
+  esac
+  if grep -qE '^  ok .*→' "$TMP/out"; then
+    SAVED=backup/$(date +%Y-%m-%d_%H%M%S)-games
+    mkdir -p "$SAVED"
+    adb pull /data/local/tmp/j2me-previous.tar "$TMP/previous.tar" >/dev/null 2>&1 </dev/null && tar -xf "$TMP/previous.tar" -C "$SAVED" ||
+      { rmdir "$SAVED" 2>/dev/null; bad "previous settings not copied here; they are on the phone in $D/state/previous"; return; }
+    echo "  previous settings: $SAVED"
+  fi
+  echo "rm -rf $D; rm -f /data/local/tmp/j2me-previous.tar" | root
   echo "== result: $FAIL failed"
 }
 
-# root — runs the commands on stdin as root on the phone.
-root() { adb shell su 2>&1 | tr -d '\r'; }
+menu() {
+  D=/data/adb/j2me-menu; U=/data/data/com.termux/files
+  [ "${1:-}" = install ] || { bad "menu: install"; return; }
+  echo "== games menu on the phone"
+  adb shell run-as com.termux /system/bin/sh -c "'[ -d $U/usr/bin ]'" </dev/null || { bad "Termux not found, or it is not the GitHub build"; return; }
+  need=""; for x in dialog jq unzip; do adb shell run-as com.termux /system/bin/sh -c "'[ -x $U/usr/bin/$x ]'" </dev/null || need="$need $x"; done
+  [ -z "$need" ] || { bad "first, in Termux on the phone: pkg install$need"; return; }
+  # Its state (previous settings, sizes found) stays; the rest is replaced only when the new files are whole.
+  send_set $D.new || return
+  got=$(printf 'mkdir -p %s && rm -rf %s/scripts %s/config && mv %s.new/scripts %s.new/config %s/ && rmdir %s.new && echo moved\n' $D $D $D $D $D $D $D | root)
+  [ "$got" = moved ] && ok "settings script" || { bad "settings script: $got"; return; }
+  for x in j2me-menu qin-root.sh; do adb push scripts/$x /data/local/tmp/$x >/dev/null 2>&1 </dev/null; done
+  want=$(shasum -a 256 scripts/qin-root.sh scripts/j2me-menu | cut -d' ' -f1)
+  got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+umask 022
+cp /data/local/tmp/qin-root.sh $U/usr/bin/qin-root.new && mv $U/usr/bin/qin-root.new $U/usr/bin/qin-root.sh
+cp /data/local/tmp/j2me-menu $U/usr/bin/games.new && chmod 755 $U/usr/bin/games.new && mv $U/usr/bin/games.new $U/usr/bin/games
+mkdir -p $U/home/.shortcuts && chmod 700 $U/home/.shortcuts
+printf '#!%s/usr/bin/bash\nexec games\n' $U > $U/home/.shortcuts/$ICON && chmod 700 $U/home/.shortcuts/$ICON
+mkdir -p $U/home/.termux
+P=$U/home/.termux/termux.properties
+for k in hide-soft-keyboard-on-startup disable-terminal-session-change-toast; do
+  grep -q "^ *\$k *= *true" \$P 2>/dev/null || { [ ! -e \$P ] || sed -i "/^ *\$k *=/d" \$P; printf '\n%s = true\n' \$k >> \$P; }
+done
+sha256sum $U/usr/bin/qin-root.sh $U/usr/bin/games | cut -d' ' -f1
+EOF
+)
+  adb shell rm -f /data/local/tmp/j2me-menu /data/local/tmp/qin-root.sh </dev/null
+  [ "$got" = "$want" ] && ok "menu: the command games in Termux" || { bad "menu — not installed: $got"; return; }
+  adb shell pm path com.termux.widget </dev/null >/dev/null 2>&1 && ok "Termux:Widget: hold the home screen, Widgets, Termux shortcut, $ICON" ||
+    echo "  manual the icon needs Termux:Widget (docs/APPS.md)"
+}
+
+# to_boot FILE — puts it among the scripts Magisk runs at boot. Written aside, compared and only then moved in
+# place: nothing else may run as root at boot.
+to_boot() {
+  b=${1##*/}
+  adb push "$1" "/data/local/tmp/$b" >/dev/null 2>&1 </dev/null
+  want=$(shasum -a 256 "$1" | cut -d' ' -f1)
+  got=$(root <<EOF
+rm -f /data/adb/$b.new
+[ -d /data/adb/service.d ] && cp /data/local/tmp/$b /data/adb/$b.new && chmod 700 /data/adb/$b.new
+rm -f /data/local/tmp/$b
+[ "\$(sha256sum < /data/adb/$b.new | cut -d' ' -f1)" = $want ] || { rm -f /data/adb/$b.new; echo "the file did not arrive whole"; exit 1; }
+mv /data/adb/$b.new /data/adb/service.d/$b && echo in-place
+EOF
+)
+  [ "$(printf '%s\n' "$got" | tail -1)" = in-place ]
+}
+
+start() {
+  B=/data/adb/service.d/qin-start-boot.sh; U=/data/data/com.termux/files
+  case "${1:-}" in
+    install)
+      echo "== start screen"
+      adb shell run-as com.termux /system/bin/sh -c "'[ -f $U/usr/bin/qin-root.sh ]'" </dev/null || { bad "first: qin.sh menu install"; return; }
+      for x in qin-start qt; do adb push scripts/$x /data/local/tmp/$x >/dev/null 2>&1 </dev/null; done
+      want=$(shasum -a 256 scripts/qin-start scripts/qt | cut -d' ' -f1)
+      # The line in .bashrc is one line with a mark at its end, so it can be taken out again. It comes first, and
+      # .hushlogin keeps the greeting of Termux away: nothing flashes by before the start screen.
+      got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+umask 022
+for x in qin-start qt; do cp /data/local/tmp/\$x $U/usr/bin/\$x.new && chmod 755 $U/usr/bin/\$x.new && mv $U/usr/bin/\$x.new $U/usr/bin/\$x; done
+cd $U/home && { printf '%s\n' '[ -n "\$QIN_STARTED\$SSH_CONNECTION" ] || [ ! -t 0 ] || ! command -v qin-start >/dev/null || { export QIN_STARTED=1; qin-start && exit; } # qin-start'; [ ! -s .bashrc ] || grep -v '# qin-start\$' .bashrc || [ \$? = 1 ]; } > .bashrc.new && { [ ! -e .bashrc ] || chmod \$(stat -Lc %a .bashrc) .bashrc.new; } && mv .bashrc.new "\$(readlink -f .bashrc || echo .bashrc)"
+[ -e .hushlogin ] || echo qin-start > .hushlogin
+grep -c '# qin-start\$' $U/home/.bashrc
+sha256sum $U/usr/bin/qin-start $U/usr/bin/qt | cut -d' ' -f1
+EOF
+)
+      adb shell rm -f /data/local/tmp/qin-start /data/local/tmp/qt </dev/null
+      [ "$got" = "1
+$want" ] && ok "Termux opens with the start screen" || { bad "start screen — not installed: $got"; return; }
+      if to_boot scripts/qin-start-boot.sh; then ok "Termux opens by itself after a reboot"; else bad "opening after a reboot — not installed: $got"; fi;;
+    remove)
+      echo "== start screen: remove"
+      got=$(printf 'rm -f %s && [ ! -e %s ] && echo gone\n' "$B" "$B" | root)
+      [ "$got" = gone ] && ok "Termux no longer opens after a reboot" || bad "still opens after a reboot: $got"
+      got=$(adb shell run-as com.termux /system/bin/sh <<EOF 2>&1 | tr -d '\r'
+sed -i '/# qin-start\$/d' $U/home/.bashrc; rm -f $U/usr/bin/qin-start; ! grep -qx qin-start $U/home/.hushlogin 2>/dev/null || rm -f $U/home/.hushlogin
+grep -q '# qin-start\$' $U/home/.bashrc || echo gone
+EOF
+)
+      [ "$got" = gone ] && ok "Termux opens with the command line" || bad "the start screen is still in Termux: $got";;
+    *) bad "start: install, remove";;
+  esac
+}
 
 saves() {
   R=/data/adb/service.d/j2me-saves.sh; D=/sdcard/Documents/j2me-saves
   case "${1:-}" in
     install)
       echo "== automatic copies of J2ME saves"
-      # Written aside, compared and only then moved in place: nothing else may run as root at boot.
-      adb push scripts/j2me-saves.sh /data/local/tmp/j2me-saves.sh >/dev/null 2>&1 </dev/null
-      want=$(shasum -a 256 scripts/j2me-saves.sh | cut -d' ' -f1)
+      to_boot scripts/j2me-saves.sh || { bad "automatic copies — not installed: $got"; return; }
       got=$(root <<EOF
-rm -f /data/adb/j2me-saves.new
-[ -d /data/adb/service.d ] && cp /data/local/tmp/j2me-saves.sh /data/adb/j2me-saves.new && chmod 700 /data/adb/j2me-saves.new
-rm -f /data/local/tmp/j2me-saves.sh
-[ "\$(sha256sum < /data/adb/j2me-saves.new | cut -d' ' -f1)" = $want ] || { rm -f /data/adb/j2me-saves.new; echo "the file did not arrive whole"; exit 1; }
-mv /data/adb/j2me-saves.new $R || exit 1
 pkill -f $R; setsid sh $R </dev/null >/dev/null 2>&1 &
 sleep 1; sha256sum $R | cut -d' ' -f1; pgrep -f $R >/dev/null && echo running
 EOF
@@ -339,7 +311,11 @@ EOF
   esac
 }
 
+TMP=$(mktemp -d) || exit 1
+trap 'rm -rf "$TMP"' EXIT
 case "${1:-}" in
+  menu) preflight; menu "${2:-}"; [ "$FAIL" = 0 ];;
+  start) preflight; start "${2:-}"; [ "$FAIL" = 0 ];;
   saves) preflight; saves "${2:-}" "${3:-}" "${4:-}"; [ "$FAIL" = 0 ];;
   bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   games) preflight; games; [ "$FAIL" = 0 ];;
@@ -347,5 +323,5 @@ case "${1:-}" in
   backup) preflight; backup; [ "$FAIL" = 0 ];;
   restore) preflight; restore; [ "$FAIL" = 0 ];;
   restore-launcher) preflight; restore_launcher; [ "$FAIL" = 0 ];;
-  *) sed -n '2,13p' "$ROOT/scripts/${0##*/}"; exit 1;;
+  *) sed -n '2,15p' "$ROOT/scripts/${0##*/}"; exit 1;;
 esac
