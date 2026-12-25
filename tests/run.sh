@@ -1,0 +1,107 @@
+#!/bin/bash
+# Checks that need no phone: downloads, the check of the phone, the list on the start screen.
+cd "$(dirname "$0")/.." || exit 1
+W=$(mktemp -d) || exit 1
+mkdir "$W/bin"
+F=0
+is() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', want '$3'"; F=1; fi; }
+stub() { printf '#!/bin/bash\n%s\n' "$2" > "$W/bin/$1"; chmod +x "$W/bin/$1"; }
+export PATH="$W/bin:$PATH"
+
+# --- a download is used only when it is the file that was tested
+# shellcheck disable=SC2016
+stub curl 'while [ $# -gt 0 ]; do [ "$1" != -o ] || { shift; printf app > "$1"; }; shift; done'
+good=$(printf app | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1)
+# shellcheck disable=SC2030,SC2031,SC1091
+try() { ( SHARED=$PWD; . "$SHARED/scripts/qin-host.sh"; fetch https://example.org/a.apk "$1" "$W/$2.apk" >/dev/null; echo $? ); }
+is "right SHA-256" "$(try "$good" right) $(cat "$W/right.apk")" "0 app"
+is "wrong SHA-256: refused, no file" "$(try "${good/?/x}" wrong) $([ -e "$W/wrong.apk" ] || echo none)" "1 none"
+
+# --- not the phone this was made for: nothing is done
+phone() { stub adb "echo \"\$*\" >> $W/log; case \"\$*\" in devices) printf 'List\nx\tdevice\n$3';; *product.model) echo '$1';; *version.sdk) echo '$2';; esac"; : > "$W/log"; ./install.sh > "$W/out"; echo "$? $(grep -cE 'push|install|su|run-as' "$W/log")"; }
+is "another model" "$(phone Pixel 31)" "2 0"
+is "another Android" "$(phone F22Pro 33)" "2 0"
+is "two phones" "$(phone F22Pro 31 'y\tdevice\n')" "2 0"
+
+# --- uninstall: a phone that refuses root, a DNS setting that does not go back
+cat > "$W/bin/adb" <<'EOF'
+#!/bin/bash
+case "$*" in
+  devices) printf 'List\nx\tdevice\n';;
+  *ro.product.model) echo F22Pro;; *ro.build.version.sdk) echo 31;;
+  *'command -v su'*) echo "$SU";;
+  'shell su') cat >/dev/null; echo denied;;
+  *run-as*) c=$(cat); echo "$c" >> "$LOG"
+    case $c in 'echo yes') echo yes;; esac;;
+  *'cat /data/local/tmp/qin-dns') echo 'hostname my.dns';;
+  *'rm -f /data/local/tmp/qin-dns') echo dns-record-gone >> "$LOG";;
+  *'settings get global private_dns_mode') echo hostname;;
+  *'settings get global private_dns_specifier') echo "$DNS_NOW";;
+  *) :;;
+esac
+EOF
+chmod +x "$W/bin/adb"; export LOG=$W/log
+: > "$LOG"; out=$(SU=yes DNS_NOW=dns.adguard-dns.com ./uninstall.sh); code=$?
+is "root refused: uninstall fails" "$code" 1
+is "root refused: nothing is taken off" "$(grep -c 'rm ' "$LOG")" 0
+: > "$LOG"; out=$(SU='' DNS_NOW=dns.adguard-dns.com ./uninstall.sh)
+is "DNS did not go back: said, and the record is kept" "$(echo "$out" | grep -c 'MISS  Private DNS is not as before')$(grep -c dns-record-gone "$LOG")" 10
+: > "$LOG"; out=$(SU='' DNS_NOW=other.dns ./uninstall.sh)
+is "DNS changed by the owner since: left" "$(echo "$out" | grep -c 'note  Private DNS was changed since')$(grep -c dns-record-gone "$LOG")" 11
+: > "$LOG"; out=$(SU='' DNS_NOW=my.dns ./uninstall.sh)
+is "DNS: a return that was cut off is finished" "$(echo "$out" | grep -c 'ok    Private DNS as before: hostname my.dns')$(grep -c dns-record-gone "$LOG")" 11
+
+# --- what the installers added: only what is still on the phone is named
+stub adb 'case "$*" in *"cat /data/local/tmp/qin-added") printf "app.here\napp.gone\nTermux: jq\nTermux: nmap\n";; *"dumpsys package app.here") echo "  versionName=1";; *run-as*) grep -q "dpkg -s .jq" && echo yes;; esac'
+got=$(PATH=$W/bin:$PATH bash -c 'SHARED=.; . scripts/qin-host.sh; added' | sed 's/.*still there: //' | tr '\n' ',')
+is "added: only what is still there" "$got" "app.here,Termux: jq,"
+
+# --- packages all there after a cut-off run: success only when dpkg has finished them
+# shellcheck disable=SC2016
+stub adb 'c=$(cat); case $c in *"--configure -a"*) echo "$DPKG";; esac'
+pk() { PATH=$W/bin:$PATH DPKG=$1 bash -c 'SHARED=.; . scripts/qin-host.sh; FRESH=1; packages jq; echo "$?"' | cut -c1-6 | tr '\n' ','; }
+is "packages: finished" "$(pk packages-ok)" "  ok  ,0,"
+is "packages: dpkg failed" "$(pk 'dpkg: error')" "  MISS,1,"
+
+# --- the root shell of the menus: what a script says and its exit code come back
+cat > "$W/say.sh" <<'EOF'
+printf 'one\ntwo %s\n' "$1"; exit 3
+EOF
+# shellcheck disable=SC2016
+got=$(stub su 'shift; exec sh -c "$1"'; PATH=$W/bin:$PATH QIN_SYS=/bin QIN_SCREEN=/dev/null bash -c '. scripts/qin-root.sh; QIN_ROOT=; root_open; root "$0" "it'"'"'s  me"; echo " $?"' "$W/say.sh")
+is "root shell: words, output, exit code" "$got" "$(printf "one\ntwo it's  me 3")"
+
+# --- the rotation: kept once, given back, and the record stays when Android refuses
+cat > "$W/bin/settings" <<'EOF'
+#!/bin/sh
+f=$SETS/$3; [ "$1" = get ] && { cat "$f"; exit; }
+[ -e "$SETS/refuse" ] || echo "$4" > "$f"
+EOF
+chmod +x "$W/bin/settings"; stub dumpsys 'exit 0'; mkdir "$W/sets"; export SETS=$W/sets
+echo 1 > "$SETS/accelerometer_rotation"; echo 0 > "$SETS/user_rotation"
+screen() { QIN_STATE=$W/state QIN_SYS=$W/bin sh scripts/qin-screen.sh "$1"; }
+screen upright; screen upright; is "upright" "$(cat "$SETS/accelerometer_rotation")" 0
+: > "$SETS/refuse"; screen as-was; is "as-was refused: said, and the record stays" "$? $(cat "$W/state/rotation")" "1 1 0"
+rm "$SETS/refuse"; echo '1 1' > "$W/state/rotation"; echo 'case "$*" in "put system user_rotation"*) exit;; esac' > "$W/half"
+sed -i.bak "1r $W/half" "$W/bin/settings"; screen as-was; is "as-was: one of two is not back, the record stays" "$? $(cat "$W/state/rotation")" "1 1 1"
+mv "$W/bin/settings.bak" "$W/bin/settings"; echo ' ' > "$W/state/rotation"; echo 1 > "$SETS/accelerometer_rotation"
+screen as-was; is "as-was: an empty record is dropped" "$? $(ls "$W/state")" "0 open"
+echo ' ' > "$W/state/rotation"; screen upright; is "upright: an empty record is replaced" "$(cut -c1-2 "$W/state/rotation")" "1 "
+echo '1 0' > "$W/state/rotation"; screen as-was; is "as-was: the owner's setting is back" "$(cat "$SETS/accelerometer_rotation") $(ls "$W/state")" "1 open"
+
+# --- the start screen shows what is installed
+mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
+stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
+start() { rm -f "$W/bin/games" "$W/bin/qt"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-4]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
+is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command line,"
+is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
+is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
+
+# --- one list of apps in two places
+is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0
+while IFS=$'\t' read -r p name _ _ sum; do
+  case $p in '#'*) continue;; esac
+  grep -q "$sum" docs/APPS.md || { echo "FAIL  docs/APPS.md has another SHA-256 for $name"; F=1; }
+done < config/apps.tsv
+rm -r "${W:?}"
+exit $F

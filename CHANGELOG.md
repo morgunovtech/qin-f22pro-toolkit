@@ -5,8 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-25
+
+### Added
+- `./install.sh`: one command checks the phone, downloads the apps from their own sources
+  (a file with another SHA-256 is refused), installs them, `qt` and the start screen,
+  and says what is left for you. `./uninstall.sh` takes it off and puts settings back.
+- The start screen works without the games menu and without root, and lists only what
+  is installed.
+
+### Changed
+- Java games moved to a project of their own,
+  [ultimate-java-gaming-machine](https://github.com/morgunovtech/ultimate-java-gaming-machine):
+  `games`, `menu`, `saves` and `bench` of `qin.sh`, the profiles, filters and
+  `docs/J2ME.md`. If you use them, run `install.sh` there too: the games menu of 1.5.0
+  does not work with the new start screen.
+- `restore` and the `apk/` folder are gone: `install` does their work.
+- Private DNS is turned on only with `install --dns`.
+
 ### Fixed
-- `check` no longer counts Termux:Widget as missing: it is optional.
+- `check` no longer counts Termux:Widget, Private DNS and other options as missing.
+- The link to WiFiAnalyzer led nowhere.
+- The menus did not hold the screen upright: Android refused the command when it came
+  through the menu's own root shell.
 
 ## [1.5.0] — 2026-12-25
 

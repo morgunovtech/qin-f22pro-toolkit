@@ -8,7 +8,7 @@ own. Everything here is defensive or diagnostic and is meant to be pointed at
 
 - see your own Wi-Fi environment, your own LAN hosts and open ports, your own
   app traffic ("what phones home");
-- cut malicious/ad domains at the system level (Private DNS);
+- cut malicious/ad domains at the system level (Private DNS, only if you ask for it);
 - not open phishing links from QR codes blindly;
 - read your own car's OBD-II data, your own BLE devices, GPS satellites;
 - control your own TVs and air conditioners over IR.
@@ -22,8 +22,8 @@ own. Everything here is defensive or diagnostic and is meant to be pointed at
 - **No radio attacks, no card cloning.** This hardware cannot do Wi-Fi monitor
   mode, deauth/rogue-AP detection, or NFC read/clone — and this toolkit does
   not try to.
-- **No credential or key harvesting.** The backup script copies settings and
-  game saves only; it never copies SSH keys, Syncthing keys, or app accounts.
+- **No credential or key harvesting.** The backup script copies settings
+  only; it never copies SSH keys, Syncthing keys, or app accounts.
 
 ## No secrets, no firmware in this repo
 
