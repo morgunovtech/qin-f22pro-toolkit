@@ -255,6 +255,7 @@ cd $U/home || exit 1
 P=.termux/termux.properties
 if [ -e $KEEP/termux.properties ] || [ -e $U/usr/bin/qin-root.sh ]; then
   [ ! -e \$P ] || sed -E -i '/^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *=/d' \$P
+  [ ! -e \$P ] || sed -i -e :a -e '/^\n*\$/{\$d;N;ba' -e '}' \$P   # the empty lines before them
   [ ! -s $KEEP/termux.properties ] || cat $KEEP/termux.properties >> \$P
 fi
 [ ! -s $KEEP/added ] || sed 's/^/  note  added by the installers, still there: /' $KEEP/added
