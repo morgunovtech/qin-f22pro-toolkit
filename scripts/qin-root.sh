@@ -3,7 +3,7 @@
 # Magisk shows a notice for every su, so su is called once. Commands go in through descriptor 7, answers come from 8;
 # `games` started from the start screen uses the same shell (QIN_ROOT).
 # The number grows when the files that two projects share change: an older installer leaves newer ones alone.
-QIN_SHARED=1
+QIN_SHARED=2
 SCREEN=${QIN_SCREEN:-/data/adb/qin-start/qin-screen.sh}
 SYS=${QIN_SYS:-/system/bin}
 

@@ -205,10 +205,11 @@ while true; do
   clear
   printf '%s\n' "$S_MENU"
   k=$(ask ">")
-  # The phone's T9 keyboard turns a short press of a digit into the first letter on that key, English or Russian.
+  # The phone's T9 keyboard turns a short press of a digit into the first letter on that key, English or Russian,
+  # and may send it twice. Russian letters stand outside the brackets: there they need a UTF-8 locale.
   case "$k" in
-    1|[,.]*) net_status;; 2|[aAаА]) dns_lookup;; 3|[dDдД]) http_check;; 4|[gGиИ]) trace;;
-    5|[jJмМ]) net_scan;; 6|[mMрР]) hash_file;; 7|[pPфФ]) b64;; 8|[tTшШ]) json_fmt;; 9|[wWьЬ]) device;;
+    1|[,.]*) net_status;; 2|[aA]*|а*|А*) dns_lookup;; 3|[dD]*|д*|Д*) http_check;; 4|[gG]*|и*|И*) trace;;
+    5|[jJ]*|м*|М*) net_scan;; 6|[mM]*|р*|Р*) hash_file;; 7|[pP]*|ф*|Ф*) b64;; 8|[tT]*|ш*|Ш*) json_fmt;; 9|[wW]*|ь*|Ь*) device;;
     s|S) ssh_host;;
     0|q|"") exit 0;;
     *) say "$S_BADKEY" "$k";;

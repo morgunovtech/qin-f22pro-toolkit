@@ -158,6 +158,11 @@ While the screen is open it stays upright; your rotation setting comes back when
 closes, or after five minutes without a key. The on-screen keyboard is put away: tap
 the terminal to bring it up.
 
+The rows of on-screen keys under the terminal (ESC, CTRL, arrows) are off: everything in
+the menus is done with the phone's own keys. To have them back, for the command line for
+example, delete the line `extra-keys = []` in `~/.termux/termux.properties` and run
+`termux-reload-settings`; the installer will not take them away again.
+
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
 menu above. No root, no listening services, every network call has a timeout.
 It speaks English, or Russian when the locale is Russian (`LC_ALL`,

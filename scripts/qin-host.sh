@@ -179,7 +179,10 @@ newer() {
   [ "$there" -gt "$ours" ]
 }
 
-# base_install — root for the menus, the upright screen, two settings of Termux. The previous values are kept.
+# lines_of KEY [-v] — the lines of one setting of Termux, with those it goes on to after a backslash; -v: all the others.
+lines_of() { awk -v k="$1" -v v="${2:-}" '{ if (!more) c = ($0 ~ ("^[ \t]*" k "[ \t]*[=:]")); more = (c || $0 !~ /^[ \t]*#/) && /\\$/; if (c == !v) print }'; }
+
+# base_install — root for the menus, the upright screen, three settings of Termux. The previous values are kept.
 base_install() {
   if newer; then note "the shared part of the menus is newer on the phone, left as it is"; return 0; fi
   got=$(termux <<EOF
@@ -194,10 +197,18 @@ fi
 for k in hide-soft-keyboard-on-startup disable-terminal-session-change-toast; do
   grep -q "^ *\$k *= *true" \$P 2>/dev/null || { [ ! -e \$P ] || sed -i "/^ *\$k *=/d" \$P; printf '\n%s = true\n' \$k >> \$P; }
 done
+# The rows of keys under the terminal: the phone has real ones. Set once: whoever brings them back later keeps them.
+if [ ! -e $KEEP/extra-keys ]; then
+  $(declare -f lines_of)
+  [ -e \$P ] || : > \$P
+  lines_of extra-keys < \$P > $KEEP/extra-keys.new && { lines_of extra-keys -v < \$P && printf '\nextra-keys = []\n'; } > \$P.new && cat \$P.new > \$P && mv $KEEP/extra-keys.new $KEEP/extra-keys || exit 1
+  rm -f \$P.new
+fi
 echo set
 EOF
 )
   [ "$got" = set ] || { bad "Termux settings: $got"; return 1; }
+  reload
   put "$SHARED/scripts/qin-root.sh" qin-root.sh || return 1
   # A start screen that is there goes with these files, whoever put it.
   ! in_termux usr/bin/qin-start || put "$SHARED/scripts/qin-start" qin-start || return 1
@@ -214,6 +225,9 @@ EOF
 )
   [ "$(printf '%s\n' "$got" | tail -1)" = in-place ] && ok "shared part of the menus" || { bad "shared part of the menus: $got"; return 1; }
 }
+
+# reload — a Termux that is open reads its settings again.
+reload() { adb shell am broadcast -a com.termux.app.reload_style com.termux </dev/null >/dev/null 2>&1; }
 
 # start_install ME — ME is the command of the project that wants the start screen: qt or games.
 start_install() {
@@ -280,16 +294,22 @@ EOF
   got=$(termux <<EOF
 cd $U/home || exit 1
 P=.termux/termux.properties
+# Only our own line goes: rows of keys that somebody has set since stay.
+if [ -e $KEEP/extra-keys ] && [ -e \$P ] && grep -q '^ *extra-keys *= *\[\] *\$' \$P; then
+  $(declare -f lines_of)
+  { lines_of extra-keys -v < \$P && cat $KEEP/extra-keys; } > \$P.new && cat \$P.new > \$P || exit 1
+  rm -f \$P.new
+fi
 if [ -e $KEEP/termux.properties ] || [ -e $U/usr/bin/qin-root.sh ]; then
   # The record goes only after everything is back: a run that failed can be repeated.
   [ ! -e \$P ] || sed -E -i '/^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *=/d' \$P || exit 1
   [ ! -e \$P ] || sed -i -e :a -e '/^\n*\$/{\$d;N;ba' -e '}' \$P || exit 1   # the empty lines before them
   [ ! -s $KEEP/termux.properties ] || cat $KEEP/termux.properties >> \$P || exit 1
 fi
-rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
+rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/extra-keys $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
 EOF
 )
-  [ "$got" = gone ] && ok "Termux settings as before" || bad "Termux settings: $got"
+  [ "$got" = gone ] && { reload; ok "Termux settings as before"; } || bad "Termux settings: $got"
 }
 
 # start ME install|remove

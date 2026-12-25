@@ -89,6 +89,27 @@ screen as-was; is "as-was: an empty record is dropped" "$? $(ls "$W/state")" "0 
 echo ' ' > "$W/state/rotation"; screen upright; is "upright: an empty record is replaced" "$(cut -c1-2 "$W/state/rotation")" "1 "
 echo '1 0' > "$W/state/rotation"; screen as-was; is "as-was: the owner's setting is back" "$(cat "$SETS/accelerometer_rotation") $(ls "$W/state")" "1 open"
 
+# --- settings of Termux: the rows of on-screen keys go, and an uninstall brings back what was there
+# shellcheck disable=SC2016
+[ "$(uname)" != Darwin ] || { stub sed 'a=(); for x in "$@"; do a+=("$x"); [ "$x" != -i ] || a+=(""); done; exec /usr/bin/sed "${a[@]}"'; }
+mkdir -p "$W/u/home/.termux" "$W/u/usr/bin"; P=$W/u/home/.termux/termux.properties
+# shellcheck disable=SC2016
+base() { W=$W bash -c 'SHARED=.; . scripts/qin-host.sh; U=$W/u; KEEP=$U/home/.config/q; termux() { sh 2>&1; }; adb() { :; }; put() { cp "$1" "$U/usr/bin/$2"; }; '"$1" > "$W/out" || cat "$W/out"; }
+# shellcheck disable=SC1003
+mine() { printf '%s\n' '# extra-keys = no \' 'extra-keys-style = all' "extra-keys = [['ESC'], \\" " ['TAB']]" 'bell-character = ignore'; }
+mine > "$P"; base base_install
+is "keys: ours only, the rest stays" "$(grep -c . "$P") $(grep -cE '^extra-keys|TAB|^bell' "$P") $(grep -c '^extra-keys = \[\]$' "$P")" "6 3 1"
+base base_install; is "keys: the second time nothing changes" "$(grep -c '^extra-keys = ' "$P")" 1
+base 'base_remove qt games'; is "keys: the owner's rows are back" "$(grep . "$P" | sort)" "$(mine | sort)"
+rm "$P"; base base_install; is "keys: no settings before" "$(grep -c '^extra-keys = \[\]$' "$P")" 1
+echo "extra-keys = [['UP']]" > "$P"; base base_install; is "keys: brought back by the owner, they stay" "$(grep '^extra' "$P")" "extra-keys = [['UP']]"
+base 'base_remove qt games'; is "keys: and stay after an uninstall" "$(cat "$P")" "extra-keys = [['UP']]"
+
+mine > "$P"; stub awk 'exit 1'; base 'base_install || true'; is "keys: settings that cannot be read are not touched" "$(grep -c MISS "$W/out") $(head -5 "$P")" "1 $(mine)"; rm "$W/bin/awk"
+# qin.sh reads qin-host.sh: a function of the same name would take the place of the one there
+names() { grep -oE '^[a-z_]+\(\)' "$1" | sort -u; }
+is "no function of qin-host.sh is replaced in qin.sh" "$(comm -12 <(names scripts/qin-host.sh) <(names scripts/qin.sh))" ""
+
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
@@ -96,6 +117,10 @@ start() { rm -f "$W/bin/games" "$W/bin/qt"; for x in "$@"; do stub "$x" 'exit 0'
 is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command line,"
 is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
 is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
+
+# --- qt: the T9 keyboard sends a letter for a digit, sometimes twice
+tool() { printf '%s\n\n0\n' "$1" | QT_LANG=en bash scripts/qt 2>/dev/null | grep -c '^== Device'; }
+is "qt: 9, w, ww, ьь open the same item, in any locale" "$(tool 9)$(tool w)$(tool ww)$(LC_ALL=C tool ьь)$(LC_ALL=en_US.UTF-8 tool ьь)" 11111
 
 # --- one list of apps in two places
 is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0

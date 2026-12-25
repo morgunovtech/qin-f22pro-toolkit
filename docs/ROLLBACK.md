@@ -78,8 +78,8 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
 - In Termux: `rm $PREFIX/bin/qin-start $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
   brings back Termux's greeting; keep it if it was yours), and delete the line that ends
   with `# qin-start` from `~/.bashrc`.
-- In `~/.termux/termux.properties` delete `hide-soft-keyboard-on-startup = true` and
-  `disable-terminal-session-change-toast = true`, unless you had set them yourself.
+- In `~/.termux/termux.properties` delete `hide-soft-keyboard-on-startup = true`,
+  `disable-terminal-session-change-toast = true` and `extra-keys = []`, unless you had set them yourself.
 - In Magisk → Superuser switch Termux off.
 
 Games: `docs/ROLLBACK.md` of
