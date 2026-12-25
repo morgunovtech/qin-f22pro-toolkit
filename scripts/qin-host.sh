@@ -272,7 +272,10 @@ base_remove() {
   if has_termux; then T_THERE=1; else T_THERE=0; fi
   if [ $T_THERE = 1 ]; then
     echo "rm -f $KEEP/start-$1" | termux
-    if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"; return 0; fi
+    if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"
+      # The other project may be a release that knows nothing of the rows of keys, and would leave them off.
+      in_termux "${KEEP#"$U"/}/extra-keys" && note "the on-screen keys stay off with it; to have them back, delete 'extra-keys = []' in ~/.termux/termux.properties (your own rows: ~/.config/qin-f22pro/extra-keys)"
+      return 0; fi
     # This copy does not know what a newer release has set up, so it could not put all of it back.
     if newer; then bad "the shared files on the phone are newer than this copy of the project: git pull, then run it again"; return 1; fi
     # Only the menu of games reads the shared files; qt does not.
@@ -301,7 +304,7 @@ if [ -e $KEEP/extra-keys ]; then
   [ -e \$P ] || : > \$P
   $(declare -f lines_of)
   sed '/^extra-keys = \[\]\$/d' \$P > \$P.new || exit 1
-  lines_of extra-keys < \$P.new | grep -q . || cat $KEEP/extra-keys >> \$P.new || exit 1
+  lines_of extra-keys < \$P.new | grep -q . || { echo; cat $KEEP/extra-keys; } >> \$P.new || exit 1   # the last line may have no end
   cat \$P.new > \$P || exit 1
   rm -f \$P.new
 fi
