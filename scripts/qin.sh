@@ -215,6 +215,8 @@ menu() {
 cp /data/local/tmp/j2me-menu $U/usr/bin/games.new && chmod 755 $U/usr/bin/games.new && mv $U/usr/bin/games.new $U/usr/bin/games
 mkdir -p $U/home/.shortcuts && chmod 700 $U/home/.shortcuts
 printf '#!%s/usr/bin/bash\nexec games\n' $U > $U/home/.shortcuts/$ICON && chmod 700 $U/home/.shortcuts/$ICON
+mkdir -p $U/home/.termux
+grep -q '^ *hide-soft-keyboard-on-startup' $U/home/.termux/termux.properties 2>/dev/null || printf '\nhide-soft-keyboard-on-startup = true\n' >> $U/home/.termux/termux.properties
 sha256sum $U/usr/bin/games | cut -d' ' -f1
 EOF
 )

@@ -42,7 +42,8 @@ esac
 # shellcheck disable=SC2059
 say() { local f=$1; shift; printf -- "$f" "$@"; }
 # --no-collapse and --cr-wrap keep the text as it is; a backslash in a name stays a backslash.
-box() { dialog --no-shadow --no-collapse --cr-wrap "$@"; }
+# Left alone for five minutes it closes, and the phone turns its screen again.
+box() { dialog --timeout 300 --no-shadow --no-collapse --cr-wrap "$@"; }
 tell() { box --msgbox "$1" 0 0; }
 sure() { box --yes-label "$S_YES" --no-label "$S_NO" "${@:2}" --yesno "$1" 0 0; }
 # pick TITLE DEFAULT TAG TEXT [TAG TEXT...] — the chosen tag. Arrows and OK are enough: leaving is a line of its own.
@@ -119,6 +120,8 @@ saves() {
 
 [ "$(su -c 'echo yes' </dev/null 2>/dev/null)" = yes ] || { tell "$S_ROOT"; exit 0; }
 [ "$(su -c "[ -f '$SET' ] && echo yes" </dev/null 2>/dev/null)" = yes ] || { tell "$S_NOSET"; exit 0; }
+trap 'root "$SET" as-was >/dev/null' EXIT; trap 'exit 0' HUP TERM INT
+root "$SET" upright >/dev/null
 while :; do
   folders=(); names=(); items=(); top=(); first=''; prev=$(last_game)
   while IFS=$TAB read -r g n; do

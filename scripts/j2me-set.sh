@@ -9,6 +9,7 @@
 #   play asis GAME                             start it with the settings it has
 #   open                                       "yes" when a game is open (perhaps behind other windows)
 #   back | close                               show the game that is open | close it
+#   upright | as-was                           keep the screen upright for the menu | the owner's setting again
 #
 # GAME is the name of its folder. Needs unzip and jq (Termux packages).
 HERE=$(cd "$(dirname "$0")/.." && pwd) || exit 1
@@ -216,6 +217,22 @@ play() {
   i=0; until is_open; do i=$((i+1)); [ $i -le 10 ] || { echo "the game did not start"; return 1; }; sleep 1; done
 }
 
+# On its side Termux loses the focus: arrows do not reach the menu. The setting found first is kept in a file, so
+# it comes back even when the menu was killed.
+upright() {
+  mkdir -p "$STATE" || return 1
+  [ -s "$STATE/rotation" ] || echo "$("$SYS/settings" get system accelerometer_rotation) $("$SYS/settings" get system user_rotation)" > "$STATE/rotation" || return 1
+  "$SYS/settings" put system user_rotation 0; "$SYS/settings" put system accelerometer_rotation 0
+  return 0
+}
+as_was() {
+  [ -s "$STATE/rotation" ] || return 0
+  read -r a u < "$STATE/rotation"
+  case $u in [0-3]) "$SYS/settings" put system user_rotation "$u";; esac
+  case $a in [01]) "$SYS/settings" put system accelerometer_rotation "$a";; esac
+  rm -f "$STATE/rotation"
+}
+
 cmd=${1:-}; [ $# = 0 ] || shift
 case $cmd in
   list) list;;
@@ -224,5 +241,7 @@ case $cmd in
   open) is_open && echo yes;;
   close) "$SYS/am" force-stop $P;;
   back) "$SYS/am" start -n $P/javax.microedition.shell.MicroActivity --activity-single-top >/dev/null 2>&1;;
-  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close";;
+  upright) upright;;
+  as-was) as_was;;
+  *) die "list | set [--neo|--classic] [--apply] [GAME...] | play neo|classic|asis GAME | open | back | close | upright | as-was";;
 esac
