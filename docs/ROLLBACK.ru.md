@@ -79,7 +79,10 @@ scripts/qin.sh restore-launcher --apply
   возвращает приветствие Termux; оставьте, если файл был ваш) и удалите из `~/.bashrc`
   строку, которая кончается на `# qin-start`.
 - В `~/.termux/termux.properties` удалите `hide-soft-keyboard-on-startup = true`,
-  `disable-terminal-session-change-toast = true` и `extra-keys = []`, если не задавали их сами.
+  `disable-terminal-session-change-toast = true`, `back-key = escape` и `extra-keys = []`, если не
+  задавали их сами. Прежние строки лежат в файлах `termux.properties`, `back-key` и
+  `extra-keys` в `~/.config/qin-f22pro`: верните их на место.
+- Размер букв: двумя пальцами на терминале.
 - В Magisk → Superuser выключите Termux.
 
 Игры: `docs/ROLLBACK.ru.md` в

@@ -98,7 +98,8 @@ base() { W=$W bash -c 'SHARED=.; . scripts/qin-host.sh; U=$W/u; KEEP=$U/home/.co
 # shellcheck disable=SC1003
 mine() { printf '%s\n' '# extra-keys = no \' 'extra-keys-style = all' "extra-keys = [['ESC'], \\" " ['TAB']]" 'bell-character = ignore'; }
 mine > "$P"; base base_install
-is "keys: ours only, the rest stays" "$(grep -c . "$P") $(grep -cE '^extra-keys|TAB|^bell' "$P") $(grep -c '^extra-keys = \[\]$' "$P")" "6 3 1"
+is "keys: Back is Escape" "$(grep -c '^back-key = escape$' "$P")" 1
+is "keys: ours only, the rest stays" "$(grep -c . "$P") $(grep -cE '^extra-keys|TAB|^bell' "$P") $(grep -c '^extra-keys = \[\]$' "$P")" "7 3 1"
 base base_install; is "keys: the second time nothing changes" "$(grep -c '^extra-keys = ' "$P")" 1
 base 'base_remove qt games'; is "keys: the owner's rows are back" "$(grep . "$P" | sort)" "$(mine | sort)"
 rm "$P"; base base_install; is "keys: no settings before" "$(grep -c '^extra-keys = \[\]$' "$P")" 1
@@ -109,11 +110,25 @@ mine > "$P"; base base_install; grep -v '^extra-keys = \[\]$' "$P" > "$W/p"; cp 
 is "keys: our line was deleted by hand, the owner's rows are back" "$(grep . "$P" | sort)" "$(mine | sort)"
 mine > "$P"; base base_install; echo "extra-keys = [['UP']]" >> "$P"; base 'base_remove qt games'
 is "keys: rows added under our line stay, alone" "$(grep '^extra-keys = ' "$P")" "extra-keys = [['UP']]"
+mine | sed $'s/$/\r/' > "$P"; echo 'back-key = back' >> "$P"; cp "$P" "$W/p"; chmod 640 "$P"; mv "$P" "$P.real"; ln -s "$P.real" "$P"; base base_install; base 'base_remove qt games'
+is "keys: CRLF, a link, another Back key: all as before" "$(grep . "$P" | sort | cksum) $(readlink "$P") $(find "$P.real" -perm 640)" "$(sort "$W/p" | cksum) $P.real $P.real"; rm "$P" "$P.real"
+echo 'back-key = escape' > "$P"; base base_install; base base_install; base 'base_remove qt games'; is "keys: Back was Escape before us, it stays" "$(grep . "$P")" 'back-key = escape'
+echo > "$P"; base base_install; echo 'back-key = back' > "$P"; base base_install; base 'base_remove qt games'; is "keys: Back changed by the owner later stays" "$(grep back "$P")" 'back-key = back'
 mine > "$P"; base base_install; printf 'bell-character = ignore' >> "$P"; base 'base_remove qt games'
 is "keys: a last line without an end is not joined" "$(grep -c '^bell-character = ignore$' "$P") $(grep -c "^extra-keys = \[\['ESC'\]" "$P")" "2 1"
 base base_install; echo QIN_SHARED=99 > "$W/u/usr/bin/qin-root.sh"; cp "$P" "$W/p"; base 'base_remove qt games || true'
 is "an older copy does not take off what a newer one set up" "$(grep -c 'MISS.*newer' "$W/out") $(cmp "$W/p" "$P" && echo same)" "1 same"; rm "$W/u/usr/bin/qin-root.sh"; base 'base_remove qt games'
 mine > "$P"; stub awk 'exit 1'; base 'base_install || true'; is "keys: settings that cannot be read are not touched" "$(grep -c MISS "$W/out") $(head -5 "$P")" "1 $(mine)"; rm "$W/bin/awk"
+# the size of letters: ours only where the owner has not chosen one
+mkdir -p "$W/shared_prefs"; X=$W/shared_prefs/com.termux_preferences.xml
+fbase() { W=$W bash -c 'U=$W/files; SHARED=.; . scripts/qin-host.sh; U=$W/files; PREFS=$W/shared_prefs/com.termux_preferences.xml; KEEP=$W/fk; termux() { sh 2>&1; }; adb() { echo "$*"; }; '"$1"; }
+xml() { printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '    <int name="log_level" value="1" />' "$@" '</map>'; }
+xml > "$X"; fbase 'font on' > "$W/out"; is "font: set, Termux closed first" "$(grep -c 'name="fontsize">32</string>' "$X") $(grep -c force-stop "$W/out")" "1 1"
+is "font: the second time nothing is closed" "$(fbase 'font on')" ""
+fbase 'font off' >/dev/null; is "font: as before" "$(grep -c fontsize "$X") $(grep -c log_level "$X") $(tail -1 "$X")" "0 1 </map>"
+xml '    <string name="fontsize">26</string>' > "$X"; cp "$X" "$W/x"; is "font: the owner's size stays" "$(fbase 'font on'; fbase 'font off'; cmp "$X" "$W/x" && echo same)" "same"
+rm "$X"; fbase 'font on' >/dev/null; sed 's/>32</>40</' "$X" > "$W/x"; cp "$W/x" "$X"; fbase 'font off'; is "font: changed later by the owner, stays" "$(grep -c '>40<' "$X") $(ls "$W/fk")" "1 "
+
 # qin.sh reads qin-host.sh: a function of the same name would take the place of the one there
 names() { grep -oE '^[a-z_]+\(\)' "$1" | sort -u; }
 is "no function of qin-host.sh is replaced in qin.sh" "$(comm -12 <(names scripts/qin-host.sh) <(names scripts/qin.sh))" ""
