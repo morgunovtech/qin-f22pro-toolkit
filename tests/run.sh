@@ -32,7 +32,9 @@ case "$*" in
   *'command -v su'*) echo "$SU";;
   'shell su') cat >/dev/null; echo denied;;
   *run-as*) c=$(cat); echo "$c" >> "$LOG"
-    case $c in cat*/dns*) echo 'hostname my.dns';; 'echo yes') echo yes;; esac;;
+    case $c in 'echo yes') echo yes;; esac;;
+  *'cat /data/local/tmp/qin-dns') echo 'hostname my.dns';;
+  *'rm -f /data/local/tmp/qin-dns') echo dns-record-gone >> "$LOG";;
   *'settings get global private_dns_mode') echo hostname;;
   *'settings get global private_dns_specifier') echo "$DNS_NOW";;
   *) :;;
@@ -43,9 +45,11 @@ chmod +x "$W/bin/adb"; export LOG=$W/log
 is "root refused: uninstall fails" "$code" 1
 is "root refused: nothing is taken off" "$(grep -c 'rm ' "$LOG")" 0
 : > "$LOG"; out=$(SU='' DNS_NOW=dns.adguard-dns.com ./uninstall.sh)
-is "DNS did not go back: said, and the record is kept" "$(echo "$out" | grep -c 'MISS  Private DNS is not as before')$(grep -c 'rm -f [^ ]*/dns$' "$LOG")" 10
+is "DNS did not go back: said, and the record is kept" "$(echo "$out" | grep -c 'MISS  Private DNS is not as before')$(grep -c dns-record-gone "$LOG")" 10
 : > "$LOG"; out=$(SU='' DNS_NOW=other.dns ./uninstall.sh)
-is "DNS changed by the owner since: left" "$(echo "$out" | grep -c 'note  Private DNS was changed since')" 1
+is "DNS changed by the owner since: left" "$(echo "$out" | grep -c 'note  Private DNS was changed since')$(grep -c dns-record-gone "$LOG")" 11
+: > "$LOG"; out=$(SU='' DNS_NOW=my.dns ./uninstall.sh)
+is "DNS: a return that was cut off is finished" "$(echo "$out" | grep -c 'ok    Private DNS as before: hostname my.dns')$(grep -c dns-record-gone "$LOG")" 11
 
 # --- what the installers added: only what is still on the phone is named
 stub adb 'case "$*" in *"cat /data/local/tmp/qin-added") printf "app.here\napp.gone\nTermux: jq\nTermux: nmap\n";; *"dumpsys package app.here") echo "  versionName=1";; *run-as*) grep -q "dpkg -s .jq" && echo yes;; esac'
@@ -71,12 +75,14 @@ echo 1 > "$SETS/accelerometer_rotation"; echo 0 > "$SETS/user_rotation"
 screen() { QIN_STATE=$W/state QIN_SYS=$W/bin sh scripts/qin-screen.sh "$1"; }
 screen upright; screen upright; is "upright" "$(cat "$SETS/accelerometer_rotation")" 0
 : > "$SETS/refuse"; screen as-was; is "as-was refused: said, and the record stays" "$? $(cat "$W/state/rotation")" "1 1 0"
-rm "$SETS/refuse"; screen as-was; is "as-was: the owner's setting is back" "$(cat "$SETS/accelerometer_rotation") $(ls "$W/state")" "1 open"
+rm "$SETS/refuse"; echo '1 1' > "$W/state/rotation"; echo 'case "$*" in "put system user_rotation"*) exit;; esac' > "$W/half"
+sed -i.bak "1r $W/half" "$W/bin/settings"; screen as-was; is "as-was: one of two is not back, the record stays" "$? $(cat "$W/state/rotation")" "1 1 1"
+mv "$W/bin/settings.bak" "$W/bin/settings"; echo '1 0' > "$W/state/rotation"; screen as-was; is "as-was: the owner's setting is back" "$(cat "$SETS/accelerometer_rotation") $(ls "$W/state")" "1 open"
 
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
-start() { rm -f "$W/bin/games" "$W/bin/qt"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-4]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
+start() { rm -f "$W/bin/games" "$W/bin/qt"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-4]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
 is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command line,"
 is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
 is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"

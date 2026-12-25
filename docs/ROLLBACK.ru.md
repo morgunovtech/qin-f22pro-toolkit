@@ -73,8 +73,8 @@ scripts/qin.sh restore-launcher --apply
 
 ## Стартовый экран вручную
 
-- `adb shell "su -c 'rm -r /data/adb/service.d/qin-start-boot.sh /data/adb/qin-start'"`:
-  Termux больше не открывается после перезагрузки.
+- `adb shell "su -c 'cd /data/adb && rm -rf qin-start/state/open && sh qin-start/qin-screen.sh as-was && rm -r service.d/qin-start-boot.sh qin-start'"`:
+  экран поворачивается как раньше, и Termux больше не открывается после перезагрузки. Сначала закройте Termux.
 - В Termux: `rm $PREFIX/bin/qin-start $PREFIX/bin/qin-root.sh ~/.hushlogin` (последнее
   возвращает приветствие Termux; оставьте, если файл был ваш) и удалите из `~/.bashrc`
   строку, которая кончается на `# qin-start`.

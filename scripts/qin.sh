@@ -32,8 +32,6 @@ install() {
     packages $PACKAGES_QT
     put scripts/qt qt && ok "tools: the command qt in Termux"
     if [ $START = 1 ]; then start qt install; termux_root; fi
-    # Up to 1.5.0 the games menu took the place of its settings script from a file that is new now.
-    [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" != old ] || todo "The games menu is from an older release: run install.sh of https://github.com/morgunovtech/ultimate-java-gaming-machine"
     if [ $WANT_DNS = 1 ]; then dns_on; fi
   fi
   todo "IR Blaster: add the remotes of your devices (docs/IR.md)"
@@ -42,29 +40,34 @@ install() {
   finish
 }
 
+DNS_WAS=/data/local/tmp/qin-dns   # the setting before ours. Not in Termux: it may be gone by then, and must not write here
+dns_now() { echo "$(setting private_dns_mode) $(setting private_dns_specifier)"; }
+
 dns_on() {
-  was="$(setting private_dns_mode) $(setting private_dns_specifier)"
+  was=$(dns_now)
   [ "$was" != "hostname $DNS" ] || { ok "Private DNS $DNS"; return; }
-  [ "$(printf 'mkdir -p %s; [ -e %s/dns ] || echo "%s" > %s/dns; [ -s %s/dns ] && echo kept\n' $KEEP $KEEP "$was" $KEEP $KEEP | termux)" = kept ] || { bad "Private DNS: the previous setting was not kept, nothing changed"; return; }
+  [ "$(adb shell "[ -s $DNS_WAS ] || echo '$was' > $DNS_WAS; [ -s $DNS_WAS ] && echo kept" </dev/null | tr -d '\r')" = kept ] || { bad "Private DNS: the previous setting was not kept, nothing changed"; return; }
   adb shell "settings put global private_dns_specifier $DNS; settings put global private_dns_mode hostname" </dev/null
-  [ "$(setting private_dns_mode)" = hostname ] && ok "Private DNS $DNS" || bad "Private DNS"
+  [ "$(dns_now)" = "hostname $DNS" ] && ok "Private DNS $DNS" || bad "Private DNS"
 }
 
 dns_back() {
-  was=''; ! has_termux || was=$(echo "cat $KEEP/dns 2>/dev/null" | termux)
-  now="$(setting private_dns_mode) $(setting private_dns_specifier)"
+  was=$(adb shell "[ ! -s $DNS_WAS ] || cat $DNS_WAS" </dev/null | tr -d '\r'); now=$(dns_now)
   [ -n "$was" ] || { [ "$now" != "hostname $DNS" ] || note "Private DNS is $DNS and there is no record of what was before: Settings → Network → Private DNS"; return 0; }
-  if [ "$now" = "hostname $DNS" ]; then
-    m=${was%% *}; h=${was#* }
-    # These words go into the phone's shell: only what such a setting can hold.
-    case $m$h in *[!A-Za-z0-9.-]*) bad "Private DNS: previous setting not understood: $was"; return 1;; esac
-    for x in "mode $m" "specifier $h"; do
-      if [ "${x#* }" = null ]; then adb shell settings delete global "private_dns_${x% *}" </dev/null >/dev/null; else adb shell settings put global "private_dns_${x% *}" "${x#* }" </dev/null; fi
-    done
-    [ "$(setting private_dns_mode) $(setting private_dns_specifier)" = "$was" ] || { bad "Private DNS is not as before ($was)"; return 1; }
-    ok "Private DNS as before: $was"
-  else note "Private DNS was changed since, left as it is"; fi
-  echo "rm -f $KEEP/dns" | termux
+  m=${was%% *}; h=${was#* }
+  # These words go into the phone's shell: only what such a setting can hold.
+  case $m$h in *[!A-Za-z0-9.-]*) bad "Private DNS: previous setting not understood: $was"; return 1;; esac
+  # Each half is ours or already the previous one: ours, or a return that was cut off. Anything else is the owner's.
+  case $now in
+    "hostname $DNS"|"$m $DNS"|"hostname $h"|"$was")
+      for x in "mode $m" "specifier $h"; do
+        if [ "${x#* }" = null ]; then adb shell settings delete global "private_dns_${x% *}" </dev/null >/dev/null; else adb shell settings put global "private_dns_${x% *}" "${x#* }" </dev/null; fi
+      done
+      [ "$(dns_now)" = "$was" ] || { bad "Private DNS is not as before ($was)"; return 1; }
+      ok "Private DNS as before: $was";;
+    *) note "Private DNS was changed since, left as it is";;
+  esac
+  adb shell rm -f $DNS_WAS </dev/null
 }
 
 uninstall() {

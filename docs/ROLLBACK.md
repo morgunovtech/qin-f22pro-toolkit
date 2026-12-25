@@ -73,8 +73,8 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
 
 ## Start screen by hand
 
-- `adb shell "su -c 'rm -r /data/adb/service.d/qin-start-boot.sh /data/adb/qin-start'"`:
-  Termux no longer opens after a reboot.
+- `adb shell "su -c 'cd /data/adb && rm -rf qin-start/state/open && sh qin-start/qin-screen.sh as-was && rm -r service.d/qin-start-boot.sh qin-start'"`:
+  the screen turns as before, and Termux no longer opens after a reboot. Close Termux first.
 - In Termux: `rm $PREFIX/bin/qin-start $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
   brings back Termux's greeting; keep it if it was yours), and delete the line that ends
   with `# qin-start` from `~/.bashrc`.

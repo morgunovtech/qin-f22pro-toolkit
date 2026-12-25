@@ -26,6 +26,8 @@ preflight() {
   command -v adb >/dev/null || { echo "adb not found (Mac: brew install android-platform-tools; Debian, Ubuntu: apt install adb)"; exit 2; }
   n=$(adb devices | awk 'NR>1 && $2=="device"' | wc -l | tr -d ' ')
   [ "$n" = 1 ] || { echo "need exactly one phone with USB debugging allowed, found $n (adb devices)"; exit 2; }
+  # From here on every command goes to this very phone, whatever is plugged in later.
+  ANDROID_SERIAL=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}'); export ANDROID_SERIAL
   m=$(adb shell getprop ro.product.model </dev/null | tr -d '\r')
   [ "$m" = F22Pro ] || { echo "this is '$m', not the Qin F22Pro — stopping"; exit 2; }
   v=$(adb shell getprop ro.build.version.sdk </dev/null | tr -d '\r')
@@ -198,7 +200,8 @@ EOF
 umask 077; mkdir -p /data/adb/qin-start/state && cp /data/local/tmp/qin.screen /data/adb/qin-start/new; rm -f /data/local/tmp/qin.screen
 [ "\$(sha256sum < /data/adb/qin-start/new | cut -d' ' -f1)" = $(sha "$SHARED/scripts/qin-screen.sh") ] && mv /data/adb/qin-start/new /data/adb/qin-start/qin-screen.sh || { echo "the file did not arrive whole"; exit 1; }
 # Up to 1.5.0 the rotation to give back was kept in the folder of the games menu.
-[ ! -s /data/adb/j2me-menu/state/rotation ] || mv /data/adb/j2me-menu/state/rotation /data/adb/qin-start/state/rotation
+# It is given back at once: a menu of that release that is open now would not find it when it closes.
+[ ! -s /data/adb/j2me-menu/state/rotation ] || { mv /data/adb/j2me-menu/state/rotation /data/adb/qin-start/state/rotation && sh /data/adb/qin-start/qin-screen.sh as-was; }
 echo in-place
 EOF
 )
@@ -271,9 +274,10 @@ EOF
 cd $U/home || exit 1
 P=.termux/termux.properties
 if [ -e $KEEP/termux.properties ] || [ -e $U/usr/bin/qin-root.sh ]; then
-  [ ! -e \$P ] || sed -E -i '/^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *=/d' \$P
-  [ ! -e \$P ] || sed -i -e :a -e '/^\n*\$/{\$d;N;ba' -e '}' \$P   # the empty lines before them
-  [ ! -s $KEEP/termux.properties ] || cat $KEEP/termux.properties >> \$P
+  # The record goes only after everything is back: a run that failed can be repeated.
+  [ ! -e \$P ] || sed -E -i '/^ *(hide-soft-keyboard-on-startup|disable-terminal-session-change-toast) *=/d' \$P || exit 1
+  [ ! -e \$P ] || sed -i -e :a -e '/^\n*\$/{\$d;N;ba' -e '}' \$P || exit 1   # the empty lines before them
+  [ ! -s $KEEP/termux.properties ] || cat $KEEP/termux.properties >> \$P || exit 1
 fi
 rm -f $U/usr/bin/qin-root.sh $KEEP/termux.properties $KEEP/fresh $KEEP/start-qt $KEEP/start-games; rmdir $KEEP 2>/dev/null; echo gone
 EOF
@@ -284,7 +288,14 @@ EOF
 # start ME install|remove
 start() {
   case "${2:-}" in
-    install) echo "== start screen"; base_install && start_install "$1";;
+    install) echo "== start screen"
+      # The games menu up to 1.5.0 works only with the shared files of its own release: they are replaced together with it.
+      if [ "$1" != games ] && [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" = old ]; then
+        note "left as it is: the games menu on the phone is from an older release and needs it"
+        todo "Run install.sh of https://github.com/morgunovtech/ultimate-java-gaming-machine: it renews the games menu and the start screen"
+        return 0
+      fi
+      base_install && start_install "$1";;
     remove) echo "== start screen: remove"; may_remove && start_remove && echo "rm -f $KEEP/start-qt $KEEP/start-games" | termux;;
     *) bad "start: install, remove";;
   esac
