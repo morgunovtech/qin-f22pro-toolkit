@@ -5,7 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.1.2] — 2026-12-25
+
 ### Fixed
+- `qt`: Base64 could not decode from the phone's keys: the T9 keyboard sends a letter for 2.
 - `qt`: Back pressed twice in a row did nothing, and once it took a second.
 
 ## [2.1.1] — 2026-12-25
