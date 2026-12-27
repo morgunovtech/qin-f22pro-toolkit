@@ -1,8 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # qin-start — the first screen of the phone: games, tools, plain Android or the command line, by one key.
 # qin-host.sh puts it into Termux, calls it from ~/.bashrc and opens Termux after a reboot.
-# Games are there when `games` is installed (ultimate-java-gaming-machine), tools when `qt` is, the remote when
-# `qin-remote` is, the USB stick when `qin-usb` is and the Wi-Fi router when `qin-router` is (qin-f22pro-toolkit).
+# Games are there when `games` is installed, tools when `qt` is, the remote when `qin-remote` is, the USB stick when
+# `qin-usb` is and the Wi-Fi router when `qin-router` is.
 # Ends with 0 when Termux has done its part and may close, with 3 for the command line.
 # shellcheck source=scripts/qin-root.sh
 . "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SCREEN, SYS, root

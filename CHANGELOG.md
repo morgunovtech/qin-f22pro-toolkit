@@ -5,7 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [3.0.0] — 2026-12-28
+
+### Changed
+- The menu and the settings for Java games are here again: Ultimate Java Gaming Machine is a part of this project, described in
+  [docs/GAMES.md](docs/GAMES.md). The games themselves are not: you bring your own. Its own repository no longer changes; what changed there between 2026-12-25 and now, versions
+  1.0.0–1.2.3, is in [its changelog](https://github.com/morgunovtech/ultimate-java-gaming-machine/blob/main/CHANGELOG.md).
+- **`./install.sh` installs the games too.** `--tools` is what it did before, `--games` is the games alone; `./uninstall.sh`
+  takes the same words, and without them it takes off both. On a phone that has both already nothing changes: menus, settings, games and saves stay.
+
+### Added
+- `scripts/games.sh`: check, copies, settings and frame rates of the games, as in the former repository.
+
 ### Fixed
+- Taking off the games after `start remove` broke the remote, the USB stick and the Wi-Fi router: files they read went too.
+- Taking off one part made the other forget which apps and packages the installer had added.
 - `scripts/qin.sh home` run again and failed, for instance with a misspelt name of the computer, left the hotspot without internet:
   Tailscale forgot the computer at home that worked. Now it keeps it.
 

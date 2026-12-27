@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.." || exit 1
 W=$(mktemp -d) || exit 1
 mkdir "$W/bin"
 F=0
+# The games have checks of their own. They run beside these, and are shown at the end.
+bash tests/games.sh > "$W/games.out" 2>&1 & GAMES=$!
 is() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', want '$3'"; F=1; fi; }
 stub() { printf '#!/bin/bash\n%s\n' "$2" > "$W/bin/$1"; chmod +x "$W/bin/$1"; }
 export PATH="$W/bin:$PATH"
@@ -22,6 +24,25 @@ phone() { stub adb "echo \"\$*\" >> $W/log; case \"\$*\" in devices) printf 'Lis
 is "another model" "$(phone Pixel 31)" "2 0"
 is "another Android" "$(phone F22Pro 33)" "2 0"
 is "two phones" "$(phone F22Pro 31 'y\tdevice\n')" "2 0"
+
+# --- install.sh and uninstall.sh: both parts, or one. The parts are stand-ins that say how they were called.
+mkdir -p "$W/both/scripts"; cp install.sh uninstall.sh "$W/both/"
+# shellcheck disable=SC2016
+for x in games qin; do printf '#!/bin/bash\necho "%s $*${QIN_MORE:+ more}"; [ -z "${QIN_LATER:-}" ] || [ -f "$QIN_LATER" ] || echo no-file; exit "${%s:-0}"\n' $x $x > "$W/both/scripts/$x.sh"; done
+chmod +x "$W/both/scripts/"*
+part() { local o r; o=$("$W/both/$1.sh" "${@:2}" 2>&1); r=$?; echo "$(grep -E '^(games|qin|no-file)' <<< "$o" | tr '\n' ',')$r"; }
+is "install: everything, the games first" "$(part install) $(part install --dns --no-start)" "games install more,qin install,0 games install --no-start more,qin install --no-start --dns,0"
+is "install: one part" "$(part install --games --no-start) $(part install --tools --dns)" "games install --no-start,0 qin install --dns,0"
+is "install: what cannot be meant does nothing" "$(part install --games --tools) $(part install --games --dns) $(part install --game) $(part uninstall --tool) $(part uninstall --games --tools)" "1 1 1 1 1"
+is "install: a part that failed does not stop the other, and is said" "$(games=1 part install) $(qin=1 part install)" "games install more,qin install,1 games install more,qin install,1"
+is "install: the wrong phone stops both" "$(games=2 part install) $(games=2 part uninstall)" "games install more,2 games uninstall more,2"
+is "uninstall: both, or one" "$(part uninstall) $(part uninstall --games) $(part uninstall --tools)" "games uninstall more,qin uninstall,0 games uninstall,0 qin uninstall,0"
+# what is left for the owner: from both parts, each line once, at the end
+: > "$W/later"; left() { QIN_LATER=$W/later QIN_MORE=$1 bash -c 'set -u; SHARED=.; . scripts/qin-host.sh; shift; for x in "$@"; do todo "$x"; done; finish' _ "$@" | grep -c '\[ \]'; }
+is "finish: the first part keeps its lines for the last" "$(left 1 'allow Termux' 'add games') $(left '' 'allow Termux' 'add remotes') $(: > "$W/later"; left '')" "0 3 0"
+# shellcheck disable=SC2016
+printf '#!/bin/bash\necho "add games" >> "$QIN_LATER"\n' > "$W/both/scripts/games.sh"
+is "install: the second part did not start, the lines of the first are said" "$(qin=2 "$W/both/install.sh" | grep -c '\[ \]   add games')" 1
 
 # --- uninstall: a phone that refuses root, a DNS setting that does not go back
 cat > "$W/bin/adb" <<'EOF'
@@ -118,6 +139,13 @@ mine > "$P"; base base_install; printf 'bell-character = ignore' >> "$P"; base '
 is "keys: a last line without an end is not joined" "$(grep -c '^bell-character = ignore$' "$P") $(grep -c "^extra-keys = \[\['ESC'\]" "$P")" "2 1"
 base base_install; echo QIN_SHARED=99 > "$W/u/usr/bin/qin-root.sh"; cp "$P" "$W/p"; base 'base_remove qt games || true'
 is "an older copy does not take off what a newer one set up" "$(grep -c 'MISS.*newer' "$W/out") $(cmp "$W/p" "$P" && echo same)" "1 same"; rm "$W/u/usr/bin/qin-root.sh"; base 'base_remove qt games'
+# One part goes, the other stays without the start screen: `start remove` has taken both marks off.
+# shellcheck disable=SC2016
+gone() { : > "$W/adb"; base 'adb() { echo "$*" >> "$W/adb"; }; '"$1"; echo "$([ -e "$W/u/usr/bin/qin-root.sh" ] && echo shared) $(grep -c 'rm -f /data/local/tmp/qin-added' "$W/adb")"; }
+mine > "$P"; base base_install; : > "$W/u/usr/bin/qt"; : > "$W/u/usr/bin/qin-router"
+is "the games go: the router keeps the files it reads, and the list of what was added" "$(gone 'base_remove games qt')" "shared 0"
+rm "$W/u/usr/bin/qin-router"; is "the games go, qt alone stays: only the list is kept" "$(gone 'base_remove games qt')" " 0"
+rm "$W/u/usr/bin/qt"; base base_install; is "the last part takes all of it" "$(gone 'base_remove games qt')" " 1"
 mine > "$P"; stub awk 'exit 1'; base 'base_install || true'; is "keys: settings that cannot be read are not touched" "$(grep -c MISS "$W/out") $(head -5 "$P")" "1 $(mine)"; rm "$W/bin/awk"
 # the size of letters: ours only where the owner has not chosen one
 mkdir -p "$W/shared_prefs"; X=$W/shared_prefs/com.termux_preferences.xml
@@ -140,9 +168,10 @@ boot() { QIN_SYS=$W/sys QIN_TERMUX=$W/ct sh scripts/qin-start-boot.sh; sed -n 's
 stub sleep ''; cp "$W/x1" "$Y"; got=$(boot); : > "$W/ct/files/home/.config/qin-f22pro/font-size"; got="$got $(boot)"; sed 's/>18</>40</' "$W/x1" > "$Y"; got="$got $(boot)"; rm "$W/bin/sleep"
 is "font: after a start of the phone ours is back, the owner's stays" "$got $(tail -1 "$Y")" "18 32 40 </map>"
 
-# qin.sh reads qin-host.sh: a function of the same name would take the place of the one there
+# qin.sh and games.sh read qin-host.sh: a function of the same name would take the place of the one there
 names() { grep -oE '^[a-z_]+\(\)' "$1" | sort -u; }
 is "no function of qin-host.sh is replaced in qin.sh" "$(comm -12 <(names scripts/qin-host.sh) <(names scripts/qin.sh))" ""
+is "nor in games.sh" "$(comm -12 <(names scripts/qin-host.sh) <(names scripts/games.sh))" ""
 
 # shellcheck source=tests/router.sh
 . tests/router.sh
@@ -492,11 +521,13 @@ echo dex > "$W/classes.dex"
 is "mac: the package has a manifest and the code" "$(python3 mac-remote/pack.py < "$W/classes.dex" > "$W/mac.zip" && python3 -c 'import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1]); m = z.read("AndroidManifest.xml"); print(sorted(z.namelist()), m[:4].hex(), int.from_bytes(m[4:8], "little") == len(m))' "$W/mac.zip")" "['AndroidManifest.xml', 'classes.dex'] 03000800 True"
 
-# --- one list of apps in two places
+# --- the lists of apps, and the same in docs/APPS.md
 is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0
 while IFS=$'\t' read -r p name _ _ sum; do
   case $p in '#'*) continue;; esac
   grep -q "$sum" docs/APPS.md || { echo "FAIL  docs/APPS.md has another SHA-256 for $name"; F=1; }
-done < config/apps.tsv
+done < <(cat config/apps.tsv config/apps-games.tsv)
+wait "$GAMES" || F=1
+cat "$W/games.out"
 rm -r "${W:?}"
 exit $F

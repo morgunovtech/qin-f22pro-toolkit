@@ -1,8 +1,8 @@
 #!/bin/bash
 # qin.sh — install, check and back up the Qin F22 Pro multitool from a Mac or a Linux box.
-#   qin.sh install [--no-start] [--dns]   apps, Termux with `qt`, the start screen; safe to run again (= ./install.sh)
-#   qin.sh uninstall          takes it off with our app Mac and puts the previous settings back; other apps stay (= ./uninstall.sh)
-#   qin.sh check              read-only: is everything in place?
+#   qin.sh install [--no-start] [--dns]   apps, Termux with `qt`, the start screen; safe to run again (= ./install.sh --tools)
+#   qin.sh uninstall          takes it off with our app Mac and puts the previous settings back; other apps stay (= ./uninstall.sh --tools)
+#   qin.sh check              read-only: is everything in place? (the games: games.sh check)
 #   qin.sh backup             copy settings from the phone into backup/<date>/
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db (dry-run unless --apply)
 #   qin.sh home [COMPUTER] [--open PORTS]   the Wi-Fi router shares your home by Tailscale; sign in by the link it prints
@@ -219,7 +219,7 @@ check() {
   in_termux usr/bin/qin-usb && ok "USB stick installed" || note "no USB stick (it needs root and the start screen)"
   in_termux usr/bin/qin-router && ok "Wi-Fi router installed" || note "no Wi-Fi router (it needs root and the start screen)"
   in_termux usr/bin/qin-start && ok "start screen installed" || note "no start screen (qin.sh start install)"
-  in_termux usr/bin/games && ok "games menu installed" || note "no games: https://github.com/morgunovtech/ultimate-java-gaming-machine"
+  in_termux usr/bin/games && ok "games menu installed" || note "no games menu (install.sh --games; it needs root)"
   echo "== settings"
   d="$(setting private_dns_mode) $(setting private_dns_specifier)"
   [ "$d" = "hostname $DNS" ] && ok "Private DNS $DNS" || note "Private DNS: $d (install --dns blocks ads and trackers)"
