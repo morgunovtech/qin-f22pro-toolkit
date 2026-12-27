@@ -90,12 +90,14 @@ netid() { agent | sed -n 's/.*NetworkAgentInfo{network{\([0-9]*\)}.*/\1/p'; }
 host() {
   now="$(ip -4 addr show "$STA" 2>/dev/null | sed -n 's/.*inet \([0-9./]*\).*/\1/p' | head -1) $(gw "$STA")"
   case $now in "$seen"|' '*|*' ') return;; esac
-  seen=$now
+  seen=$now; moved=''
   # Only for another one: the devices have no way out until gate.
   if [ "$now" != "$last" ]; then
-    ip route flush table $T 2>/dev/null; [ -z "$last" ] || say "another Wi-Fi, or another address in it"; last=$now
+    ip route flush table $T 2>/dev/null; [ -z "$last" ] || say "another Wi-Fi, or another address in it"; last=$now; moved=1
   fi
-  own=$(agent | sed -n 's/.*DnsAddresses: \[\([^]]*\)\].*/\1/p' | tr -d ' /' | tr ',' '\n' | grep -xE '[0-9]+(\.[0-9]+){3}' | head -1)
+  # The same Wi-Fi may name another server of names; an empty answer is not one.
+  dns=$(agent | sed -n 's/.*DnsAddresses: \[\([^]]*\)\].*/\1/p' | tr -d ' /' | tr ',' '\n' | grep -xE '[0-9]+(\.[0-9]+){3}' | head -1)
+  [ -z "$dns" ] && [ -z "$moved" ] || own=$dns
   i=$(cmd wifi status 2>/dev/null | sed -n 's/.*Net ID: \([0-9][0-9]*\).*/\1/p' | head -1); wid=${i:-$wid}
 }
 clients() { ip neigh show dev "$AP" 2>/dev/null | grep -c -E 'REACHABLE|DELAY|PROBE|STALE'; }
@@ -276,7 +278,7 @@ air() { o=''; { read -r o < "$NETS/$AP/operstate"; } 2>/dev/null; [ "$o" = up ];
 
 # watch — every few seconds: is each part there, and does a packet come back? What is gone is put up again, the gentle way first.
 watch() {
-  echo $$ > "$D/pid"; noap=0; bad=0; rx=''; seen=''; last=''; page=''; at_hotspot=''; at_vpn=''; at_net=''
+  echo $$ > "$D/pid"; noap=0; bad=0; rx=''; seen=''; last=''; asked=0; page=''; at_hotspot=''; at_vpn=''; at_net=''
   while :; do
     # Under the lock, so that `off` never meets a hotspot that is being put up again.
     lock; [ -e "$ON" ] && [ "$(cat "$D/pid")" = $$ ] || return 0
@@ -292,7 +294,8 @@ watch() {
     # Of several tunnels a silent one stays, and only the owner can choose another.
     elif net_ok; then v=down; ! tun >/dev/null || single || v=silent; w="$w vpn"
     else v=down; w="$w net"; fi
-    [ $n = up ] || seen=''
+    # The Wi-Fi is asked again once a minute too.
+    [ $n = up ] && [ $((now-asked)) -lt 60 ] || { seen=''; asked=$now; }
     w=${w# }; echo "$a $v $n" > "$D/state"
     for q in hotspot vpn net; do
       eval "z=\$at_$q"
@@ -338,7 +341,9 @@ page() {
 status() {
   [ -e "$ON" ] || { echo "off $(via) $(src)"; return; }
   p=$(cat "$D/pid" 2>/dev/null); [ -n "$p" ] && tr '\0' ' ' 2>/dev/null < "$R/proc/$p/cmdline" | grep -q 'qin-router.* watch' || { echo dead; return; }
-  echo "on $(cat "$D/state") $(clients) $(via) $(src)"
+  # Switched on without a Wi-Fi, it may have only a Wi-Fi to share later: said as it is.
+  s=$(src); read -r _ _ n < "$D/state"; [ "$s$n" != simup ] || case $(below) in wlan*) s=wifi;; esac
+  echo "on $(cat "$D/state") $(clients) $(via) $s"
 }
 
 boot() {
