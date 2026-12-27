@@ -26,7 +26,8 @@ qs ip 'case "$*" in
   *"addr show ap0") [ ! -e $Q/ap ] || echo "    inet 192.168.43.1/24";; "neigh show dev ap0") cat $Q/people 2>/dev/null;; esac'
 qs cmd 'echo "cmd $*" >> $Q/did; case $2 in start-softap) grep -c . $Q/rules > $Q/fenced-before; [ -e $Q/broken ] || : > $Q/ap;; stop-softap) rm -f $Q/ap; grep -c . $Q/rules > $Q/fenced-after;; esac; true'
 qs am 'case $* in *_UP*) mkdir -p $Q/sys/class/net/tun0/statistics; echo 0 > $Q/sys/class/net/tun0/statistics/rx_packets; echo "vpn up" >> $Q/did;; *_DOWN*) rm -rf $Q/sys/class/net/tun0; echo "vpn down" >> $Q/did;; esac'
-qs ping 'echo "asked $2" >> $Q/did; case $2 in tun*) [ ! -e $Q/novpn ];; *) [ ! -e $Q/nosim ];; esac'
+qs dumpsys 'echo "VPNs:"; echo "  0: $(cat $Q/owner)"'; echo org.amnezia.awg > "$Q/owner"; echo 0 > "$Q/proc/sys/net/ipv4/ip_forward"
+qs ping 'echo "asked $2" >> $Q/did; [ ! -e $Q/fall ] || { rm $Q/fall $Q/ap; echo down > $Q/sys/class/net/ap0/operstate; }; case $2 in tun*) [ ! -e $Q/novpn ];; *) [ ! -e $Q/nosim ];; esac'
 qs settings 'case $3 in airplane_mode_on) echo 1;; *) echo 0;; esac'; qs svc 'echo "svc $*" >> $Q/did'; qs getprop ''; qs flock ''
 # Each rest between two looks of the watch, five sleeps, is one line of $Q/life: what happens to the phone in its first sleep. After the last one it is switched off.
 qs sleep '[ "$1" = 1.0 ] || exit 0; echo slept >> $Q/did; n=$(($(cat $Q/tick)+1)); echo $n > $Q/tick; [ $((n%5)) = 1 ] || exit 0; [ -s $Q/life ] || { rm -f $Q/data/adb/qin-router/on; exit 0; }; c=$(head -1 $Q/life); sed 1d $Q/life > $Q/r; cp $Q/r $Q/life; cd $Q; eval "$c"'
@@ -43,15 +44,23 @@ rules=$(sort "$Q/rules"); life true true true true true true true
 is "router: all well: no breaks, no rule twice, the modem is woken every 30 s with nobody there" "$(log) $([ "$rules" = "$(sort "$Q/rules")" ] && echo same) $(grep -c asked "$Q/did") $(cat "$Q/way")" " same 2 route replace default dev tun0 table 5100"
 echo '192.168.43.7 lladdr 0 REACHABLE' > "$Q/people"; life true true
 is "router: somebody there: a look every 5 s" "$(grep -c asked "$Q/did")" 3
-echo $$ > "$Q/data/adb/qin-router/pid"; mkdir "$Q/proc/$$"; is "router: the state for the screen" "$(router status)" "on up up up 1"
-rmdir "$Q/proc/$$"; is "router: nobody watches it: said" "$(router status)" dead
+echo $$ > "$Q/data/adb/qin-router/pid"; mkdir "$Q/proc/$$"; printf 'sh\0/x/qin-router.sh\0watch\0' > "$Q/proc/$$/cmdline"; is "router: the state for the screen" "$(router status)" "on up up up 1"
+printf 'other\0' > "$Q/proc/$$/cmdline"; is "router: its number went to another program: said" "$(router status)" dead
+rm -r "${Q:?}/proc/$$"; is "router: nobody watches it: said" "$(router status)" dead
+life 'rm ap; echo "down up up" > data/adb/qin-router/state' 'cp data/adb/qin-router/state seen'; is "router: the hotspot fell: the internet is still said to be there" "$(cat "$Q/seen")" "down up up"
+life 'echo other.app > owner' 'cat way > left 2>/dev/null; echo org.amnezia.awg > owner'
+is "router: the VPN of another app is not ours: no way out by it" "$(log | tr -d '0-9') $(cat "$Q/left")" "lost: vpn,back after  s: vpn, "
+life 'touch novpn nosim fall' true 'rm novpn nosim'; echo up > "$Q/sys/class/net/ap0/operstate"
+is "router: the hotspot falls while the internet is asked: not after all the questions" "$(sed '/start-softap/q' "$Q/did" | grep -c 'asked tun0')" 2
+life 'rm ap; echo 300.0 1 > proc/uptime' ': > novpn; echo 310.0 1 > proc/uptime' 'rm novpn; echo 330.0 1 > proc/uptime'
+is "router: one break after another: each with its own time" "$(log)" "lost: hotspot,back after 10 s: hotspot,lost: vpn,back after 20 s: vpn,"; echo '100.0 1' > "$Q/proc/uptime"
 is "router: the hotspot is not left waiting while the operator is silent" "$(life ': > nosim; : > novpn' true true 'rm ap' true; grep -c start-softap "$Q/did"; rm "$Q/nosim" "$Q/novpn")" 1
 life 'rm ap; echo 107.0 1 > proc/uptime' 'echo 113.0 1 > proc/uptime'
 is "router: the hotspot fell: put up again, with the time" "$(log)" "lost: hotspot,back after 6 s: hotspot,"
 life 'rm ap; echo down > sys/class/net/ap0/operstate'; echo up > "$Q/sys/class/net/ap0/operstate"
 is "router: it is seen in a second, not at the next look" "$(sed '/start-softap/q' "$Q/did" | grep -c slept)" 1
-life 'rm ap; echo down > sys/class/net/ap0/operstate' 'rm ap'; echo up > "$Q/sys/class/net/ap0/operstate"
-is "router: it fell again at once: put up again at once" "$(grep -c start-softap "$Q/did")" 2
+life 'rm ap; echo down > sys/class/net/ap0/operstate; echo 0 > tick' 'rm ap'; echo up > "$Q/sys/class/net/ap0/operstate"
+is "router: it fell again at once: put up again at once" "$(grep -c start-softap "$Q/did") $(awk '/start-softap/ && ++n == 2 {exit} /slept/ {print}' "$Q/did" | grep -c .)" "2 2"
 life 'rm -r sys/class/net/tun0; echo 200.0 1 > proc/uptime' 'echo 206.0 1 > proc/uptime'
 is "router: the VPN is gone: connected again" "$(log) $(grep -c 'vpn up' "$Q/did")" "lost: vpn,back after 6 s: vpn, 1"
 life ': > novpn' true true true true true 'rm novpn'
@@ -59,6 +68,8 @@ is "router: a silent VPN is restarted, once, not at the first look" "$(log | tr 
 life ': > novpn; : > nosim' true true true 'rm novpn nosim'
 is "router: no operator: the VPN is left alone" "$(log | tr -d '0-9') $(grep -c 'vpn' "$Q/did")" "lost: net,back after  s: net, 0"
 router off; is "router: off, as before: rules, airplane mode, mobile data" "$(grep -vc ' new ' "$Q/rules")$(cat "$Q/way" 2>/dev/null) $(grep -cE '^svc data disable$|airplane-mode enable$|^vpn down$' "$Q/did") $(router status)" "0 3 off"
+router on; router off; router off; is "router: off: packets are not passed on any more" "$(cat "$Q/proc/sys/net/ipv4/ip_forward")" 0
+PATH=$Q/bin:$PATH am _UP_; : > "$Q/did"; router on; router off; is "router: a VPN that was up before stays up" "$(grep -c vpn "$Q/did") $([ -e "$Q/sys/class/net/tun0" ] && echo up)" "0 up"; rm -r "$Q/sys/class/net/tun0"
 is "router: the fence goes only after the hotspot" "$([ "$(cat "$Q/fenced-after")" -ge 14 ] && echo yes)" yes
 : > "$Q/did"; : > "$Q/data/adb/qin-router/on"; qs getprop 'case $1 in sys.boot_completed) echo 1;; sys.user.0.ce_available) echo true;; esac'
 router boot; is "router: after a restart it is on again" "$(grep -c start-softap "$Q/did")" 1; router off

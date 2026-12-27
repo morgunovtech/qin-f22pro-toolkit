@@ -31,9 +31,11 @@ T=5100                       # our table of routes; our rules come before Androi
 
 # ---- what is there now
 ap_up()  { ip -4 addr show "$AP" 2>/dev/null | grep -q 'inet '; }
-tun()    { for i in "$NETS"/tun*; do [ ! -e "$i" ] || { echo "${i##*/}"; return 0; }; done; return 1; }
-# answers INTERFACE — one small packet there and back; one or two lost on the way are not a break yet.
-answers() { for i in 1 2 3; do ! ping -I "$1" -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || return 0; done; return 1; }
+# Android has one VPN at a time, and it may be another app's: that one lets everything out past ours.
+tun()    { for i in "$NETS"/tun*; do [ ! -e "$i" ] || { dumpsys vpn_management 2>/dev/null | grep -q "^ *0: $VPN\$" && echo "${i##*/}"; return; }; done; return 1; }
+# answers INTERFACE — one small packet there and back; one or two lost on the way are not a break yet. A hotspot that fell
+# meanwhile does not wait for the rest of them.
+answers() { for i in 1 2 3; do ! ping -I "$1" -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || return 0; ! fell || return 1; done; return 1; }
 via() { cat "$VIA" 2>/dev/null || { if tunnel >/dev/null; then echo vpn; else echo direct; fi; }; }
 direct() { [ "$(via)" = direct ]; }
 # The interface that the hotspot goes out by.
@@ -52,13 +54,13 @@ clients() { ip neigh show dev "$AP" 2>/dev/null | grep -c -E 'REACHABLE|DELAY|PR
 # ---- the hotspot. Its name, password and band are those of Android's settings.
 # conf NAME — a value from the file, with the marks of XML turned back into characters.
 conf() { sed -n "s/.*name=\"$1\"[^>]*>\(.*\)<\/string>.*/\1/p; s/.*name=\"$1\" value=\"\([^\"]*\)\".*/\1/p" "$CONF" 2>/dev/null | head -1 | sed 's/&quot;/"/g; s/&apos;/'"'"'/g; s/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g'; }
-name() { n=$(conf WifiSsid); [ -n "$n" ] || n=$(conf SSID); n=${n#\"}; echo "${n%\"}"; }
-weak() { p=$(conf Passphrase); [ -z "$p" ] || [ "$p" = "$(getprop odm.agn.hotspot_password)" ]; }
+name() { ssid=$(conf WifiSsid); [ -n "$ssid" ] || ssid=$(conf SSID); ssid=${ssid#\"}; echo "${ssid%\"}"; }
+weak() { pass=$(conf Passphrase); [ -z "$pass" ] || [ "$pass" = "$(getprop odm.agn.hotspot_password)" ]; }
 ap_start() {
-  n=${QIN_ROUTER_NAME:-$(name)}; p=${QIN_ROUTER_PASS:-$(conf Passphrase)}
-  [ -n "$n" ] && [ -n "$p" ] || { echo "no name or password: Settings, hotspot"; return 1; }
-  case $(conf Band) in 2) b=5;; 3) b=any;; *) b=2;; esac
-  cmd wifi start-softap "$n" wpa2 "$p" -b $b >/dev/null 2>&1
+  ssid=${QIN_ROUTER_NAME:-$(name)}; pass=${QIN_ROUTER_PASS:-$(conf Passphrase)}
+  [ -n "$ssid" ] && [ -n "$pass" ] || { echo "no name or password: Settings, hotspot"; return 1; }
+  case $(conf Band) in 2) band=5;; 3) band=any;; *) band=2;; esac
+  cmd wifi start-softap "$ssid" wpa2 "$pass" -b $band >/dev/null 2>&1
   # Android makes the interface anew each time, with IPv6 on it.
   i=0; while [ ! -e "$V6" ] && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.2; done; no_v6
 }
@@ -90,15 +92,16 @@ fence() {
   # Only IPv4 goes this way. Android can pass IPv6 on below iptables, so the hotspot has none at all.
   no_v6
   for c in FORWARD INPUT; do ip6tables -w -C $c -i "$AP" -j DROP 2>/dev/null || ip6tables -w -I $c -i "$AP" -j DROP; done
-  echo 1 > "$R/proc/sys/net/ipv4/ip_forward"
+  echo 1 > "$FWD"
 }
-DNS=1.1.1.1; V6=$R/proc/sys/net/ipv6/conf/$AP/disable_ipv6
+DNS=1.1.1.1; FWD=$R/proc/sys/net/ipv4/ip_forward; V6=$R/proc/sys/net/ipv6/conf/$AP/disable_ipv6
 rule() { t=$1; c=$2; shift 2; iptables -w -t "$t" -C "$c" "$@" 2>/dev/null || iptables -w -t "$t" -I "$c" "$@"; }
 unrule() { t=$1; c=$2; shift 2; while iptables -w -t "$t" -D "$c" "$@" 2>/dev/null; do :; done; }
 no_v6() { [ ! -e "$V6" ] || echo 1 > "$V6"; }
 # gate — the way out, when there is one. It goes away with its interface by itself.
 gate() {
-  t=$(out) || return 1; g=''
+  # In the way through the VPN nothing is left in the table while there is no VPN of ours.
+  t=$(out) || { direct || ip route flush table $T 2>/dev/null; return 1; }; g=''
   ! direct || g=$(ip route show table all | sed -n "s/^default via \([0-9.]*\) dev $t .*/\1/p" | head -1)
   # shellcheck disable=SC2086
   ip route replace default ${g:+via $g} dev "$t" ${g:+onlink} table $T
@@ -120,7 +123,7 @@ unfence() {
 # ---- the VPN
 # Only the name of the tunnel is taken, from the name of its file.
 tunnel() { for f in "$R/data/data/$VPN/files"/*.conf; do [ ! -f "$f" ] || { f=${f##*/}; echo "${f%.conf}"; return 0; }; done; return 1; }
-vpn() { n=$(tunnel) || return 1; am broadcast -a "$VPN.action.SET_TUNNEL_$1" -n "$VPN/.model.TunnelManager\$IntentReceiver" -e tunnel "$n" >/dev/null 2>&1; }
+vpn() { conn=$(tunnel) || return 1; am broadcast -a "$VPN.action.SET_TUNNEL_$1" -n "$VPN/.model.TunnelManager\$IntentReceiver" -e tunnel "$conn" >/dev/null 2>&1; }
 
 # ---- mobile data
 get() { settings get global "$1"; }
@@ -135,14 +138,15 @@ on() {
     old=$(cat "$VIA" 2>/dev/null); rm -f "$VIA"; new=$(via); echo "$new" > "$VIA"
     [ -z "$old" ] || [ "$old" = "$new" ] || unfence
   fi
-  if [ ! -e "$D/was" ]; then echo "$(get airplane_mode_on) $(get mobile_data)" > "$D/was"; fi
+  if [ ! -e "$D/was" ]; then echo "$(get airplane_mode_on) $(get mobile_data) $(tun >/dev/null && echo 1 || echo 0) $(cat "$FWD")" > "$D/was"; fi
   : > "$ON"
   fence
   [ "$(get airplane_mode_on)" != 1 ] || plane disable
   data enable
   # Asleep, the phone would neither watch nor answer in time.
   echo qin-router > "$R/sys/power/wake_lock"
-  direct || vpn UP
+  # Any tunnel of the app that is up already is the one to use.
+  direct || tun >/dev/null || vpn UP
   ap_up || ap_start || { off; return 1; }
   say on; echo "down down down" > "$D/state"
   # Not `||` and `&` in one line: that leaves a copy of this shell waiting, with the lock in its hands.
@@ -155,10 +159,12 @@ off() {
   i=0; while ap_up && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.5; done
   ! ap_up || { echo "the hotspot did not stop"; return 1; }
   rm -f "$ON" "$D/pid" "$D/state"
-  direct || vpn DOWN
+  a=''; m=''; v=''; f=''; [ ! -s "$D/was" ] || read -r a m v f < "$D/was"
+  # A tunnel that was up before the router stays up.
+  direct || [ "$v" = 1 ] || vpn DOWN
   unfence; rm -f "$VIA"
   if [ -s "$D/was" ]; then
-    read -r a m < "$D/was"
+    [ "$f" != 0 ] || echo 0 > "$FWD"
     [ "$m" != 0 ] || data disable
     [ "$a" != 1 ] || plane enable
     rm -f "$D/was"
@@ -169,13 +175,14 @@ off() {
 
 # rest — till the next look. The hotspot is seen every second, for nothing: in seven seconds without it an iPhone is gone to
 # another network it knows, in four it is not. One that has just come up is looked at in a second too; one that did not, in its turn.
-rest() { k=0; while [ $k -lt 5 ]; do k=$((k+1)); sleep "$STEP"; if [ $a = up ]; then air || return 0; else ! ap_up || return 0; fi; done; }
+rest() { k=0; while [ $k -lt 5 ]; do k=$((k+1)); sleep "$STEP"; if [ $a = up ]; then air || return 0; else [ $noap != 0 ] && ! ap_up || return 0; fi; done; }
 # air — the hotspot is on the air. Without a new process; a fallen one keeps its interface for a while, "down".
+fell() { [ "$a" = up ] && ! air && ! ap_up; }
 air() { o=''; { read -r o < "$NETS/$AP/operstate"; } 2>/dev/null; [ "$o" = up ]; }
 
 # watch — every few seconds: is each part there, and does a packet come back? What is gone is put up again, the gentle way first.
 watch() {
-  echo $$ > "$D/pid"; noap=0; bad=0; since=0; what=''; rx=''
+  echo $$ > "$D/pid"; noap=0; bad=0; rx=''; at_hotspot=''; at_vpn=''; at_net=''
   while :; do
     # Under the lock, so that `off` never meets a hotspot that is being put up again.
     lock; [ -e "$ON" ] && [ "$(cat "$D/pid")" = $$ ] || return 0
@@ -183,19 +190,23 @@ watch() {
     if ap_up; then noap=0; else noap=$((noap+1)); a=down; w=hotspot; fi
     # Each part has its own count of looks: one that fell must not wait for the other's turn.
     # The hotspot first: a look at a network that is silent takes seconds.
-    [ $((noap%4)) != 1 ] || { cmd wifi stop-softap; ! air || sleep 1; ap_start; ! ap_up || noap=0; } >/dev/null 2>&1
+    # The second try comes at the next look, the others every fourth.
+    [ $noap != 2 ] && [ $((noap%4)) != 1 ] || { cmd wifi stop-softap; ! air || sleep 1; ap_start; ! ap_up || noap=0; } >/dev/null 2>&1
     if gate && out_ok; then bad=0
+    elif fell; then exec 9>&-; continue
     elif direct; then n=down; w="$w net"
     elif net_ok; then v=down; w="$w vpn"
     else v=down; n=down; w="$w net"; fi
     w=${w# }; echo "$a $v $n" > "$D/state"
-    if [ -z "$w" ]; then
-      [ -z "$what" ] || say "back after $((now-since)) s: $what"
-      what=''
-    else
-      [ -n "$what" ] || { since=$now; say "lost: $w"; }
-      what=$w; [ "$n$v" = up- ] || [ "$n$v" = upup ] || { bad=$((bad+1)); mend; }
-    fi
+    for q in hotspot vpn net; do
+      eval "z=\$at_$q"
+      case " $w " in
+        *" $q "*) [ -n "$z" ] || { eval "at_$q=$now"; say "lost: $q"; };;
+        # Without the network below it nobody knows whether the VPN is back.
+        *) [ -z "$z" ] || [ "$q$n" = vpndown ] || { eval "at_$q="; say "back after $((now-z)) s: $q"; };;
+      esac
+    done
+    [ "$n$v" = up- ] || [ "$n$v" = upup ] || { bad=$((bad+1)); mend; }
     exec 9>&-
     # Every packet wakes the modem. With nobody on the hotspot it is asked now and then; the hotspot itself is seen for nothing.
     j=0; while rest; j=$((j+1)); [ -z "$w" ] && [ $j -lt 6 ] && ap_up && [ "$(clients)" = 0 ]; do :; done
@@ -214,7 +225,7 @@ mend() {
 
 status() {
   [ -e "$ON" ] || { echo off; return; }
-  p=$(cat "$D/pid" 2>/dev/null); [ -n "$p" ] && [ -d "$R/proc/$p" ] || { echo dead; return; }
+  p=$(cat "$D/pid" 2>/dev/null); [ -n "$p" ] && tr '\0' ' ' 2>/dev/null < "$R/proc/$p/cmdline" | grep -q 'qin-router.* watch' || { echo dead; return; }
   echo "on $(cat "$D/state") $(clients)"
 }
 
