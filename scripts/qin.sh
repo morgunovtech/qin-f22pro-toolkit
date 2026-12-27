@@ -31,7 +31,11 @@ install() {
     # shellcheck disable=SC2086
     packages $PACKAGES_QT
     put scripts/qt qt && ok "tools: the command qt in Termux"
-    if [ $START = 1 ]; then start qt install; termux_root; fi
+    if [ $START = 1 ]; then
+      start qt install; termux_root
+      # It sends through root, by the file qin-root.sh that comes with the start screen.
+      [ $ROOTED = 0 ] || { put scripts/qin-remote qin-remote && ok "remote on the phone's keys: the command qin-remote"; }
+    fi
     if [ $WANT_DNS = 1 ]; then dns_on; fi
   fi
   todo "IR Blaster: add the remotes of your devices (docs/IR.md)"
@@ -77,7 +81,7 @@ uninstall() {
   may_remove || { finish; return; }
   dns_back
   if [ -n "$(version_of com.termux)" ]; then
-    [ "$(echo "rm -f $U/usr/bin/qt; [ -e $U/usr/bin/qt ] || echo gone" | termux)" = gone ] && ok "qt is gone" || bad "qt is still there"
+    [ "$(echo "rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $KEEP/remote; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
   fi
   base_remove qt games
   echo "  The apps stay, with what you keep in them. To remove one: adb uninstall PACKAGE (config/apps.tsv)"
@@ -89,6 +93,7 @@ check() {
   v=$(version_of de.kai_morich.simple_usb_terminal); [ -n "$v" ] && ok "Simple USB Terminal $v" || note "Simple USB Terminal is optional and built by hand (docs/APPS.md)"
   echo "== Termux"
   in_termux usr/bin/qt && ok "qt installed" || bad "qt missing"
+  in_termux usr/bin/qin-remote && ok "remote on the keys installed" || note "no remote on the keys (it needs root and the start screen)"
   in_termux usr/bin/qin-start && ok "start screen installed" || note "no start screen (qin.sh start install)"
   in_termux usr/bin/games && ok "games menu installed" || note "no games: https://github.com/morgunovtech/ultimate-java-gaming-machine"
   echo "== settings"

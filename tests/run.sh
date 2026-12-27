@@ -147,10 +147,11 @@ is "no function of qin-host.sh is replaced in qin.sh" "$(comm -12 <(names script
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
-start() { rm -f "$W/bin/games" "$W/bin/qt"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-4]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
+start() { rm -f "$W/bin/games" "$W/bin/qt" "$W/bin/qin-remote"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-5]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
 is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command line,"
 is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
 is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
+is "start: with the remote" "$(start games qt qin-remote)" "1 Games,2 Tools,3 Remote,4 Plain Android,5 Command line,"; rm "$W/bin/qin-remote"
 start_rows() { stub stty "echo $1 40"; for x in games qt; do stub $x 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[?25l/\\\n@/g' | sed -n '/^@/,/arrows and OK/p' | awk '/^@/ {n=0} {n++} END {print n}'; }
 is "start: the list fits also above the keyboard" "$(start_rows 22) $(start_rows 8)" "12 7"; stub stty 'echo 40 40'
 
@@ -245,6 +246,67 @@ PY
   is "qt: Back stops a slow program" "$(term Exit 4 'IP):' $'1.1.1.1\r' first-hop "$ESC" Exit 0)" "1111 in time"
   is "qt: started without root from the start screen, an answer is not lost" "$(QIN_ROOT=1 term Exit 4 'IP):' $'1.1.1.1\r' first-hop "$ESC" Exit 0)" "1111 in time"
   is "qt: long text by pages" "$(term Exit 8 'paste text' 1 a.json "$DOWN"$'\r' '21/92' "$DOWN" '42/92' "$ESC" Exit 0)" "111111 in time"
+fi
+
+# --- qin-remote: the keypad of the phone in, IR codes out. It needs the bash of the phone, not the old one of a Mac.
+if [ "${BASH_VERSINFO[0]}" -lt 5 ]; then echo "skip  remote: bash ${BASH_VERSION%%(*} is too old for it"; else
+S=$W/sys; mkdir -p "$S" "$W/input/event3/device" "$W/home"; echo mtk-kpd > "$W/input/event3/device/name"; echo /top-app > "$W/cpuset"
+for x in cat grep sh kill; do ln -s "$(type -P $x)" "$S/$x"; done
+cat > "$S/service" <<'EOF'
+#!/bin/bash
+echo "$*" >> "$SENT"; echo "Result: Parcel(00000000    )"
+EOF
+printf '#!/bin/bash\necho 1\n' > "$S/pidof"
+# The keys of a test: NAME is pressed and let go, +NAME is held for a second, -NAME is pressed with another app in front.
+cat > "$S/getevent" <<'EOF'
+#!/bin/bash
+echo "$*" >> "$SENT.device"; sleep 0.3
+for k in $PRESS; do
+  case $k in -*) sleep 1; echo /foreground > "$CPUSET_FILE";; esac
+  echo "EV_KEY       KEY_${k#[+-]}             DOWN"; echo 'EV_SYN       SYN_REPORT           00000000'
+  case $k in +*) sleep 1;; -*) sleep 0.5; echo /top-app > "$CPUSET_FILE";; esac
+  echo "EV_KEY       KEY_${k#[+-]}             UP"; echo 'EV_SYN       SYN_REPORT           00000000'
+done
+EOF
+chmod +x "$S/service" "$S/pidof" "$S/getevent"
+# shellcheck disable=SC2016
+jq -n 'def b($n): {image: $n, isImage: false}; def tv($base): [["UP","DOWN","LEFT","RIGHT","OK","BACK","POWER","MUTE","VOL+","VOL-"] | to_entries[] | b(.value) + {code: ($base + .key + 1)}];
+  def sony($p; $a; $c): {protocol: "sony\($p)", protocolParams: {address: $a, command: $c}};
+  [{name: "One key", buttons: [b("POWER") + {code: 1}]}, {name: "Another protocol", buttons: [tv(0)[] + {protocol: "rc5"}]},
+   {name: "TCL", buttons: tv(16580608)}, {name: "LG", buttons: tv(551485440)},
+   {name: "Air", buttons: [b("TEMP+") + {rawData: "4500 4200 600", frequency: 38000}, b("TEMP-") + {rawData: "4500 4200 700", frequency: null}, b("Fan_Speed") + {protocol: "nec", protocolParams: {hex: "80FF708F"}}]},
+   {name: "Sony", buttons: [b("POWER") + sony(15; "30"; "15"), b("Vol_up") + sony(15; "30"; "12"), b("VOL-") + sony(15; "30"; "13"), b("TV") + sony(15; "30"; "6A"), b("GAME") + sony(15; "30"; "7C"), b("BD/DVD") + sony(20; "0510"; "16")]},
+   {name: "Long", buttons: [b("POWER") + {code: 2, note: ("x" * 200000)}]}]' > "$W/remotes.json"
+# decode — what was sent: the bits of a NEC frame, address and command of a Sony one with the number of frames, or the wave as it is.
+decode() { awk '{gsub(/ i32/, ""); if ($1" "$2" "$3 != "call consumer_ir 2" || NF != $7 + 7) {print "bad:" $0; next}
+  if ($6 == 38000 && $7 == 67 && $8 == 9000 && $9 == 4500) {h=""; for (i=10; i<74; i+=8) {n=0; for (j=i; j<i+8; j+=2) n = n*2 + ($(j+1) > 1000); h = h sprintf("%X", n)} print h; next}
+  if ($6 == 40000 && $8 == 2400) {bits=($7+1)/6-1; len=2*bits+2; c=0; a=0; same=1; t=0
+    for (b=0; b<bits; b++) {v = $(9+2*b+1) > 1000; if (b < 7) c += v*2^b; else a += v*2^(b-7)}
+    for (i=8; i<8+len; i++) {t += $i; if ($i != $(i+len) || (i < 7+len && $i != $(i+2*len))) same=0}
+    printf "sony%d:%X:%02X:%s:%d\n", bits, a, c, same ? "x3" : "differ", t; next}
+  $1=$2=$3=$4=$5=""; sub(/^ */, ""); gsub(/ /, ","); print}' "$1" | tr '\n' ' '; }
+# shellcheck disable=SC2016
+remote() { : > "$W/sent"; stub su 'shift; exec sh -c "$1"'
+  PRESS="$1 0" SENT=$W/sent CPUSET_FILE=$W/cpuset QIN_ROOT='' QIN_SYS=$S QIN_SCREEN=/dev/null QIN_INPUT=$W/input QIN_CPUSET=$W/cpuset \
+    QIN_IR_APP=${2:-$W/remotes.json} QIN_IR_LAST=$W/home/remote QT_LANG=${3:-en} bash scripts/qin-remote < /dev/null > "$W/screen" 2>&1; decode "$W/sent"; }
+is "remote: the first time a list, by a digit" "$(remote '1 UP DOWN LEFT RIGHT OK SELECT BACK NUMERIC_POUND NUMERIC_STAR 1 3')" "00FD0001 00FD0002 00FD0003 00FD0004 00FD0005 00FD0005 00FD0006 00FD0009 00FD000A 00FD0007 00FD0008 "
+is "remote: in the list only what it can use" "$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | sed -n 's/^ *\([1-9]\)  \(TCL\|LG\|Air\|Sony\|One key\|Another protocol\|Long\) *$/\1 \2/p' | sort -u | tr '\n' ',')" "1 TCL,2 LG,3 Air,4 Sony,"
+is "remote: the keypad is found by its name" "$(tail -1 "$W/sent.device")" "-ql /dev/input/event3"
+is "remote: another one by arrows and OK, and 2 is Home of an LG" "$(remote '7 DOWN SELECT UP 2')" "20DF0001 20DF3EC1 "
+is "remote: the last one is remembered" "$(cat "$W/home/remote") $(remote UP)" "LG 20DF0001 "
+is "remote: Back leaves the list as it was" "$(remote '7 DOWN BACK UP')" "20DF0001 "
+is "remote: a receiver, arrows are its volume" "$(remote '7 4 1 UP DOWN 2 6 4')" "sony15:30:15:x3:45000 sony15:30:12:x3:45000 sony15:30:13:x3:45000 sony15:30:6A:x3:45000 sony15:30:7C:x3:45000 sony20:510:16:x3:45000 "
+is "remote: an air conditioner, recorded signals" "$(remote '7 3 UP DOWN 3')" "38000,3,4500,4200,600 38000,3,4500,4200,700 80FF708F "
+is "remote: a held arrow does not run the temperature away" "$(remote '+UP')" "38000,3,4500,4200,600 "
+is "remote: a key it does not have is not in the help, and says so" "$(remote 5)$(has '5  sleep' < "$W/screen")$(has 'has no such key' < "$W/screen")" 01
+is "remote: nothing is sent for another app" "$(remote '7 1 -UP DOWN')" "00FD0002 "
+is "remote: a key held down repeats, and stops" "$(remote '+DOWN UP' | awk '{print (NF > 3 && NF < 25), $1, $NF}')" "1 00FD0002 00FD0001"
+is "remote: a power key held down is sent once" "$(remote '+1')" "00FD0007 "
+is "remote: Russian names stand in columns" "$(remote '' '' ru)$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | grep -c '^  \*  тише         #  громче$')" 1
+echo '[]' > "$W/none.json"
+is "remote: none in the app" "$(remote UP "$W/none.json")$(has 'No remote yet' < "$W/screen")" 1
+is "remote: no root" "$(stub su 'exit 1'; QIN_ROOT='' QIN_SYS=$S QIN_SCREEN=/dev/null QT_LANG=en bash scripts/qin-remote < /dev/null 2>&1 | has 'no root')" 1
+is "remote: nothing is left running" "$(pgrep -f "$S/getevent" | grep -c .)" 0
 fi
 
 # --- one list of apps in two places

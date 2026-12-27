@@ -43,4 +43,25 @@ Pick the file that matches your own unit (the model is on the sticker). TV
 remotes (LG, TCL, …) are easiest to add straight from the IR Blaster app's
 built-in database by the model number on the back of the set.
 
+## Remotes on the phone's own keys
+
+*Remote* on the start screen (`qin-remote`, needs root) reads the remotes you have in IR
+Blaster and sends their codes itself. It shows a remote when it finds these buttons in it:
+
+| Kind | Buttons it needs | Signals it can send |
+|---|---|---|
+| TV | `UP`, `DOWN`, `OK` | NEC (`code` without a protocol, or `nec`), Sony 12, 15 and 20 bits, recorded (raw) |
+| receiver | `VOL+`, `VOL-` and three or more of `TV`, `BD/DVD`, `SAT/CATV`, `GAME`, `VIDEO`, `SA-CD/CD` | the same |
+| air conditioner | `TEMP+`, `TEMP-` | the same |
+
+`Vol_up`, `Vol_dn` and `_` in place of a space, as in Flipper files, are understood too.
+Other buttons it uses, when they are there: `POWER`, `MUTE`, `BACK`, `HOME`, `MENU`, `AV/SOURCE`
+or `INPUT`, `PLAY`, `CH+`, `CH-`, `MODE`, `FAN_SPEED`, `SWING`, `SLEEP`, `TIMER`, `LED`.
+
+**Sony receivers.** Take the `.ir` file of your model from Flipper-IRDB, folder
+`Audio_and_Video_Receivers/Sony`; for the STR-DH750 it is `Sony_STR-DH550.ir`, both came with
+the same remote, RM-AAU190. IR Blaster 3.5.0 has the STR-DH750 in its built-in database too, but
+turns the bits of its Sony codes round on import, so by its source code such a remote sends
+something else.
+
 Point the phone's IR transmitter at your own equipment only.

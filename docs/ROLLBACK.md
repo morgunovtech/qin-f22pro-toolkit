@@ -5,7 +5,7 @@ computer with the phone connected (USB debugging on).
 
 ## One command
 
-`./uninstall.sh` removes `qt`, the start screen and its script in `/data/adb`, and
+`./uninstall.sh` removes `qt`, `qin-remote`, the start screen and its script in `/data/adb`, and
 puts back the settings of Termux, the rotation and Private DNS as they were before the
 first install. If the games project is installed too, the start screen stays with it.
 Apps and Termux packages stay; the command names those the installer added.
@@ -75,7 +75,7 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
 
 - `adb shell "su -c 'cd /data/adb && rm -rf qin-start/state/open && sh qin-start/qin-screen.sh as-was && rm -r service.d/qin-start-boot.sh qin-start'"`:
   the screen turns as before, and Termux no longer opens after a reboot. Close Termux first.
-- In Termux: `rm $PREFIX/bin/qin-start $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
+- In Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
   brings back Termux's greeting; keep it if it was yours), and delete the line that ends
   with `# qin-start` from `~/.bashrc`.
 - In `~/.termux/termux.properties` delete `hide-soft-keyboard-on-startup = true`,

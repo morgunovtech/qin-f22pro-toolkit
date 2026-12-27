@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- *Remote* on the start screen (`qin-remote`): TVs, receivers and air conditioners by the
+  phone's own keys. The arrows and OK are the TV's, the receiver's volume or the air
+  conditioner's temperature; the volume runs while its key is held. It uses the remotes already
+  set up in IR Blaster. Needs root.
+
+### Changed
+- `QIN_SHARED` is 4: the start screen has one more line.
+
 ## [2.3.0] — 2026-12-27
 
 ### Changed
