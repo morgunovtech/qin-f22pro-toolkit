@@ -36,6 +36,7 @@ install() {
       # It sends through root, by the file qin-root.sh that comes with the start screen.
       [ $ROOTED = 0 ] || { put scripts/qin-remote qin-remote && ok "remote on the phone's keys: the command qin-remote"; }
       [ $ROOTED = 0 ] || usb_on
+      [ $ROOTED = 0 ] || router_on
     fi
     if [ $WANT_DNS = 1 ]; then dns_on; fi
   fi
@@ -105,13 +106,35 @@ EOF
   esac
 }
 
+# router_on — the Wi-Fi router. Its root part also runs at boot: a router that was on comes back. One that is on now goes over
+# to the new file at once.
+router_on() {
+  to_boot scripts/qin-router.sh || { bad "Wi-Fi router: $got"; return 1; }
+  put scripts/qin-router qin-router && ok "Wi-Fi router: the command qin-router"
+  root <<'EOF' >/dev/null
+[ ! -e /data/adb/qin-router/on ] || sh /data/adb/service.d/qin-router.sh boot
+EOF
+}
+
+# router_off — switches it off first: that puts back airplane mode, mobile data and the rules of the network.
+router_off() {
+  [ $ROOTED = 1 ] || return 0
+  got=$(root <<'EOF'
+F=/data/adb/service.d/qin-router.sh; D=/data/adb/qin-router
+[ ! -f $F ] || [ ! -e $D/on ] || sh $F off || { echo "it did not switch off"; exit 1; }
+rm -rf $F $D; [ -e $F ] || [ -e $D ] || echo gone
+EOF
+)
+  [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "the Wi-Fi router is gone" || { bad "the Wi-Fi router is still there: $got"; return 1; }
+}
+
 uninstall() {
   echo "== uninstall"; find_root
   may_remove || { finish; return; }
-  dns_back; usb_off
+  dns_back; usb_off; router_off
   if [ -n "$(version_of com.termux)" ]; then
     # A remote that is open now would go on sending without its file.
-    [ "$(echo "/system/bin/pkill -f $U/usr/bin/qin-remote; rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $U/usr/bin/qin-usb $KEEP/remote $KEEP/remote.air.*; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
+    [ "$(echo "/system/bin/pkill -f $U/usr/bin/qin-remote; rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $U/usr/bin/qin-usb $U/usr/bin/qin-router $KEEP/remote $KEEP/remote.air.*; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
   fi
   [ -z "$(version_of tech.morgunov.qinmac)" ] || { adb uninstall tech.morgunov.qinmac </dev/null >/dev/null && ok "the app Mac is gone" || bad "the app Mac is still there"; }
   base_remove qt games
@@ -126,6 +149,7 @@ check() {
   in_termux usr/bin/qt && ok "qt installed" || bad "qt missing"
   in_termux usr/bin/qin-remote && ok "remote on the keys installed" || note "no remote on the keys (it needs root and the start screen)"
   in_termux usr/bin/qin-usb && ok "USB stick installed" || note "no USB stick (it needs root and the start screen)"
+  in_termux usr/bin/qin-router && ok "Wi-Fi router installed" || note "no Wi-Fi router (it needs root and the start screen)"
   in_termux usr/bin/qin-start && ok "start screen installed" || note "no start screen (qin.sh start install)"
   in_termux usr/bin/games && ok "games menu installed" || note "no games: https://github.com/morgunovtech/ultimate-java-gaming-machine"
   echo "== settings"

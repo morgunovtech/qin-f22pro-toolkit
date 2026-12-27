@@ -144,15 +144,19 @@ is "font: after a start of the phone ours is back, the owner's stays" "$got $(ta
 names() { grep -oE '^[a-z_]+\(\)' "$1" | sort -u; }
 is "no function of qin-host.sh is replaced in qin.sh" "$(comm -12 <(names scripts/qin-host.sh) <(names scripts/qin.sh))" ""
 
+# shellcheck source=tests/router.sh
+. tests/router.sh
+
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
-start() { rm -f "$W/bin/games" "$W/bin/qt" "$W/bin/qin-remote" "$W/bin/qin-usb"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-6]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
+start() { rm -f "$W/bin/games" "$W/bin/qt" "$W/bin/qin-remote" "$W/bin/qin-usb" "$W/bin/qin-router"; for x in "$@"; do stub "$x" 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' | sed -n 's/^ *\([1-7]\)  \(.*[^ ]\) *$/\1 \2/p' | sort -u | tr '\n' ','; }
 is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command line,"
 is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
 is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
 is "start: with the remote" "$(start games qt qin-remote)" "1 Games,2 Tools,3 Remote,4 Plain Android,5 Command line,"; rm "$W/bin/qin-remote"
-is "start: with the USB stick" "$(start games qt qin-remote qin-usb)" "1 Games,2 Tools,3 Remote,4 USB stick,5 Plain Android,6 Command line,"; rm "$W/bin/qin-remote" "$W/bin/qin-usb"
+is "start: with the USB stick" "$(start games qt qin-remote qin-usb)" "1 Games,2 Tools,3 Remote,4 USB stick,5 Plain Android,6 Command line,"
+is "start: with the Wi-Fi router" "$(start games qt qin-remote qin-usb qin-router)" "1 Games,2 Tools,3 Remote,4 USB stick,5 Wi-Fi router,6 Plain Android,7 Command line,"; rm "$W/bin/qin-remote" "$W/bin/qin-usb" "$W/bin/qin-router"
 start_rows() { stub stty "echo $1 40"; for x in games qt; do stub $x 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[?25l/\\\n@/g' | sed -n '/^@/,/arrows and OK/p' | awk '/^@/ {n=0} {n++} END {print n}'; }
 is "start: the list fits also above the keyboard" "$(start_rows 22) $(start_rows 8)" "12 7"; stub stty 'echo 40 40'
 
@@ -218,6 +222,11 @@ mkdir -p "$W/gone/d"; : > "$W/gone/d/stick.img"; echo exit > "$W/gone/f"; echo '
 is "uninstall: the disk is in the folder USB" "$(gone)" disk
 : > "$W/gone/m"; echo exit > "$W/gone/f"; is "uninstall: the phone cannot read the disk, and again without the script" "$(gone) $(gone) $(ls "$W/gone/d")" "away away stick.img"
 rm "$W/gone/d/stick.img"; is "uninstall: there was no disk" "$(gone) $(ls "$W/gone")" "gone m"
+gone_r() { sed -n '/^F=.*qin-router.sh; D=/,/^EOF/p' scripts/qin.sh | sed "\$d; s#^F=.*#F=$W/gone/r; D=$W/gone/rd#" | sh; }
+mkdir -p "$W/gone/rd"; : > "$W/gone/rd/on"; echo "rm $W/gone/rd/on; echo off >> $W/gone/said" > "$W/gone/r"
+is "uninstall: a router that is on is switched off, then taken away" "$(gone_r) $(cat "$W/gone/said") $([ -e "$W/gone/r" ] || [ -e "$W/gone/rd" ] || echo nothing)" "gone off nothing"
+mkdir "$W/gone/rd"; : > "$W/gone/rd/on"; echo 'exit 1' > "$W/gone/r"
+is "uninstall: one that does not switch off is left, and said" "$(gone_r) $([ -f "$W/gone/r" ] && echo left)" "it did not switch off left"
 
 # --- its screen: opened, it gives the disk; the first line of a computer that works is not the one that cuts it off
 cp scripts/qin-usb "$W/t/"

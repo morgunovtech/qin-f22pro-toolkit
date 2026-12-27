@@ -49,7 +49,7 @@ install it anyway is your decision.
 
 - **Magisk** `com.topjohnwu.magisk` — GPL-3.0,
   [github.com/topjohnwu/Magisk](https://github.com/topjohnwu/Magisk). Root is a
-  prerequisite for the USB stick, for Termux opening after a reboot and
+  prerequisite for the USB stick, for the Wi-Fi router, for Termux opening after a reboot and
   for an upright start screen; the rest works without root.
 - **Google Chrome** `com.android.chrome` — **proprietary**. It ships with the
   device; enable it through the Play Store. Never redistribute it.

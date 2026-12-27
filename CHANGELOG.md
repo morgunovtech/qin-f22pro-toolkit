@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.6.0] — 2026-12-27
+
+### Added
+- *Wi-Fi router* on the start screen (`qin-router`): the phone gives its internet to other devices by Wi-Fi, with
+  the name and the password from Android's settings. A watch looks after it: the hotspot and mobile data that fell are put up
+  again, and *Breaks* on its screen says when and for how long. It does not switch itself off with nobody on it, comes back after
+  a restart if it was on, and gives airplane mode and mobile data back when it is switched off. Needs root.
+- With a tunnel in the app AmneziaWG the hotspot goes out only through it, never past it. Not tried on a phone yet.
+
+### Changed
+- `QIN_SHARED` is 6: the start screen has one more line, and the digit `7`.
+
 ## [2.5.0] — 2026-12-27
 
 ### Added
