@@ -123,7 +123,13 @@ unfence() {
 # ---- the VPN
 # Only the name of the tunnel is taken, from the name of its file.
 tunnel() { for f in "$R/data/data/$VPN/files"/*.conf; do [ ! -f "$f" ] || { f=${f##*/}; echo "${f%.conf}"; return 0; }; done; return 1; }
-vpn() { conn=$(tunnel) || return 1; am broadcast -a "$VPN.action.SET_TUNNEL_$1" -n "$VPN/.model.TunnelManager\$IntentReceiver" -e tunnel "$conn" >/dev/null 2>&1; }
+vpn() {
+  conn=$(tunnel) || return 1
+  # The owner's own tunnel was up and there are several: which one it was is not known, so none is put in its place.
+  many=0; for i in "$R/data/data/$VPN/files"/*.conf; do many=$((many+1)); done
+  [ $many -lt 2 ] || [ "$(cut -d' ' -f3 "$D/was" 2>/dev/null)" != 1 ] || return 1
+  am broadcast -a "$VPN.action.SET_TUNNEL_$1" -n "$VPN/.model.TunnelManager\$IntentReceiver" -e tunnel "$conn" >/dev/null 2>&1
+}
 
 # ---- mobile data
 get() { settings get global "$1"; }
@@ -164,7 +170,8 @@ off() {
   direct || [ "$v" = 1 ] || vpn DOWN
   unfence; rm -f "$VIA"
   if [ -s "$D/was" ]; then
-    [ "$f" != 0 ] || echo 0 > "$FWD"
+    # Not while Android shares by the cable or Bluetooth too.
+    [ "$f" != 0 ] || dumpsys tethering 2>/dev/null | grep -q '^ *[a-z0-9-]* - TetheredState' || echo 0 > "$FWD"
     [ "$m" != 0 ] || data disable
     [ "$a" != 1 ] || plane enable
     rm -f "$D/was"

@@ -26,7 +26,7 @@ qs ip 'case "$*" in
   *"addr show ap0") [ ! -e $Q/ap ] || echo "    inet 192.168.43.1/24";; "neigh show dev ap0") cat $Q/people 2>/dev/null;; esac'
 qs cmd 'echo "cmd $*" >> $Q/did; case $2 in start-softap) grep -c . $Q/rules > $Q/fenced-before; [ -e $Q/broken ] || : > $Q/ap;; stop-softap) rm -f $Q/ap; grep -c . $Q/rules > $Q/fenced-after;; esac; true'
 qs am 'case $* in *_UP*) mkdir -p $Q/sys/class/net/tun0/statistics; echo 0 > $Q/sys/class/net/tun0/statistics/rx_packets; echo "vpn up" >> $Q/did;; *_DOWN*) rm -rf $Q/sys/class/net/tun0; echo "vpn down" >> $Q/did;; esac'
-qs dumpsys 'echo "VPNs:"; echo "  0: $(cat $Q/owner)"'; echo org.amnezia.awg > "$Q/owner"; echo 0 > "$Q/proc/sys/net/ipv4/ip_forward"
+qs dumpsys 'if [ "$1" = tethering ]; then echo "  Tether state:"; [ ! -e $Q/usb ] || echo "    rndis0 - TetheredState - lastError = 0"; exit; fi; echo "VPNs:"; echo "  0: $(cat $Q/owner)"'; echo org.amnezia.awg > "$Q/owner"; echo 0 > "$Q/proc/sys/net/ipv4/ip_forward"
 qs ping 'echo "asked $2" >> $Q/did; [ ! -e $Q/fall ] || { rm $Q/fall $Q/ap; echo down > $Q/sys/class/net/ap0/operstate; }; case $2 in tun*) [ ! -e $Q/novpn ];; *) [ ! -e $Q/nosim ];; esac'
 qs settings 'case $3 in airplane_mode_on) echo 1;; *) echo 0;; esac'; qs svc 'echo "svc $*" >> $Q/did'; qs getprop ''; qs flock ''
 # Each rest between two looks of the watch, five sleeps, is one line of $Q/life: what happens to the phone in its first sleep. After the last one it is switched off.
@@ -69,7 +69,10 @@ life ': > novpn; : > nosim' true true true 'rm novpn nosim'
 is "router: no operator: the VPN is left alone" "$(log | tr -d '0-9') $(grep -c 'vpn' "$Q/did")" "lost: net,back after  s: net, 0"
 router off; is "router: off, as before: rules, airplane mode, mobile data" "$(grep -vc ' new ' "$Q/rules")$(cat "$Q/way" 2>/dev/null) $(grep -cE '^svc data disable$|airplane-mode enable$|^vpn down$' "$Q/did") $(router status)" "0 3 off"
 router on; router off; router off; is "router: off: packets are not passed on any more" "$(cat "$Q/proc/sys/net/ipv4/ip_forward")" 0
-PATH=$Q/bin:$PATH am _UP_; : > "$Q/did"; router on; router off; is "router: a VPN that was up before stays up" "$(grep -c vpn "$Q/did") $([ -e "$Q/sys/class/net/tun0" ] && echo up)" "0 up"; rm -r "$Q/sys/class/net/tun0"
+PATH=$Q/bin:$PATH am _UP_; : > "$Q/did"; router on; router off; is "router: a VPN that was up before stays up" "$(grep -c vpn "$Q/did") $([ -e "$Q/sys/class/net/tun0" ] && echo up)" "0 up"
+router on; : > "$Q/data/data/org.amnezia.awg/files/work.conf"; life ': > novpn' true true true true true 'rm novpn'
+is "router: it was up and there are two: the other one is not put in its place" "$(grep -c vpn "$Q/did")" 0; rm "$Q/data/data/org.amnezia.awg/files/work.conf"; router off; rm -r "$Q/sys/class/net/tun0"
+router on; : > "$Q/usb"; router off; is "router: off: another hotspot of Android keeps its internet" "$(cat "$Q/proc/sys/net/ipv4/ip_forward")" 1; rm "$Q/usb"; echo 0 > "$Q/proc/sys/net/ipv4/ip_forward"
 is "router: the fence goes only after the hotspot" "$([ "$(cat "$Q/fenced-after")" -ge 14 ] && echo yes)" yes
 : > "$Q/did"; : > "$Q/data/adb/qin-router/on"; qs getprop 'case $1 in sys.boot_completed) echo 1;; sys.user.0.ce_available) echo true;; esac'
 router boot; is "router: after a restart it is on again" "$(grep -c start-softap "$Q/did")" 1; router off
@@ -91,7 +94,7 @@ echo off > "$W/r/now"
 is "router screen: 1 switches it on, OK on the first line leaves it on" "$(screen 1 | grep -c 'Works. Devices: 2') $(screen $'\n' | grep -c 'Switch off') $(cat "$W/r/now")" "1 1 on up up up 2"
 is "router screen: 2, or its letter, switches it off" "$(screen b >/dev/null; cat "$W/r/now")" off
 : > "$W/r/no"; is "router screen: it did not switch on: said why" "$(screen 1 | sort -u | grep -c 'no name')" 1; rm "$W/r/no"
-: > "$W/r/weak"; is "router screen: the factory's password is named" "$(screen 0 | sort -u | grep -c "password is the factory's")" 1; rm "$W/r/weak"
+: > "$W/r/weak"; is "router screen: the factory's password is named" "$(screen 0 | sort -u | grep -c "The factory's password")" 1; rm "$W/r/weak"
 is "router screen: with or without a VPN is said" "$(screen 0 | sort -u | grep -c 'Without a VPN') $(: > "$W/r/vpn"; screen 0 | sort -u | grep -c 'Only through the VPN')" "1 1"
 is "router screen: breaks, and back" "$(screen 2 0 0 | sed 's/ *$//' | sort -u | grep -cE 'lost: vpn|^ *1  Switch on')" 2
-is "router screen: the lines fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c '. <(sed -n "/^TITLE=/,/^esac/p" scripts/qin-router); printf "%s\n" "$IS_OFF" "$IS_DEAD" "$WORKS" "$NO_AP" "$NO_VPN" "$NO_NET" "$WEAK" "$NO_ROOT" "$NO_FILE" "$BY_VPN" "$NO_BY" "$KEEP" | while IFS= read -r x; do x=${x#  }; [ ${#x} -le 29 ] || echo "$x"; done'; done)" ""
+is "router screen: the lines fit big letters" "$(sed -n '/^TITLE=/,/^trap /p' scripts/qin-router | grep -v '^trap ' > "$W/r/words"; for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 W=$W bash -c '. "$W/r/words"; [ -n "$WEAK" ] || echo no words; printf "%s\n" "$IS_OFF" "$IS_DEAD" "$WORKS" "$NO_AP" "$NO_VPN" "$NO_NET" "$WEAK" "$NO_ROOT" "$NO_FILE" "$BY_VPN" "$NO_BY" "$KEEP" | while IFS= read -r x; do x=${x#  }; [ ${#x} -le 29 ] || echo "$x"; done'; done)" ""

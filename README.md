@@ -213,7 +213,7 @@ from the factory may be the same on other phones; the screen says so while it is
   same address is what the watch pings.
 - With the app [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-android), a tunnel in it and *Allow
   remote control apps* on in its settings, the devices go out only through that VPN; when it is down they have no
-  internet, and nothing goes past it. This part has been tested without a phone only.
+  internet, and nothing goes past it. Of several tunnels it takes the one that is up, or the first by name. This part has been tested without a phone only.
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux. Everything in it is done with
 the phone's keys: arrows and OK, or the digit of a line; Back leads one step back and

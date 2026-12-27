@@ -10,7 +10,7 @@ TITLE='Wi-Fi router'; EXIT='Exit'; KEEP='Exit, leave it on'; WAIT='One moment...
 IS_OFF=$'Off. Shares the internet of\n  the SIM card by Wi-Fi.'; BY_VPN='Only through the VPN.'; NO_BY='Without a VPN.'; IS_DEAD=$'It stopped by itself.\n  Switch it on again.'
 NET='Network'; WORKS='Works. Devices: %s'; NO_AP=$'The Wi-Fi is down,\n  putting it up again...'
 NO_VPN=$'The VPN is down, connecting.\n  Nothing goes past it.'; NO_NET=$'No internet from the\n  operator, waiting for it.'
-WEAK=$'The password is the factory\'s:\n  change it in Settings.'; NO_LOG='No breaks.'
+WEAK=$'The factory\'s password:\n  change it in Settings.'; NO_LOG='No breaks.'
 NO_ROOT=$'Termux has no root: Magisk,\n  Superuser, switch Termux on.'; NO_FILE=$'qin-router.sh is not on the\n  phone: run install.sh again.'
 FAILED='It did not work:'
 case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
@@ -19,7 +19,7 @@ IS_OFF=$'Выключен. Раздаёт интернет\n  SIM-карты п�
 NET='Сеть'; WORKS='Работает. Устройств: %s'; NO_AP=$'Wi-Fi пропал,\n  поднимаю снова...'
 NO_VPN=$'VPN не отвечает, подключаю.\n  Мимо него ничего не идёт.'; NO_NET=$'Нет интернета от\n  оператора, жду его.'
 WEAK=$'Пароль сети заводской:\n  смените его в настройках.'; NO_LOG='Обрывов не было.'
-NO_ROOT=$'У Termux нет прав root: Magisk,\n  Superuser, включить Termux.'; NO_FILE=$'На телефоне нет qin-router.sh:\n  запустите install.sh ещё раз.'
+NO_ROOT=$'У Termux нет root: Magisk,\n  Superuser, включить Termux.'; NO_FILE=$'Нет файла qin-router.sh:\n  запустите install.sh ещё раз.'
 FAILED='Не получилось:';;
 esac
 
