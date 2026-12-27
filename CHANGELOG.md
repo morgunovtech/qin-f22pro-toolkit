@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.7.0] — 2026-12-27
+
+### Added
+- *Wi-Fi router* in a hotel: switched on in somebody's Wi-Fi, it shares Wi-Fi and never the SIM card. Mobile data is off
+  meanwhile, airplane mode is left as it is, and a Wi-Fi that is gone is waited for, looked for and joined again.
+- A Wi-Fi that asks to sign in, at first or again later, is named on the screen, with a line that opens the page. Without a VPN the page
+  opens on the devices of the hotspot too.
+- The screen says whose internet it shares: of the Wi-Fi or of the SIM card.
+
+### Fixed
+- The hotspot no longer goes off for a moment after every ten minutes with nobody on it: it is started the way Android's own
+  switch does it. If it does not start, the next try is in 2.4 GHz.
+- Switched off, the router gives back Wi-Fi that was on in airplane mode; it used to stay off.
+- With several tunnels in AmneziaWG and a silent one the screen said "connecting", though the router leaves that one alone:
+  now it asks to choose another.
+
 ### Changed
 - Docs of the USB stick: tried with Windows 10 and Linux too; what to do when a computer does not see it;
   when not to delete its disk.
