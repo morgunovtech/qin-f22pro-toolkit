@@ -5,7 +5,7 @@ computer with the phone connected (USB debugging on).
 
 ## One command
 
-`./uninstall.sh` removes `qt`, `qin-remote`, `qin-usb`, the app *Mac*, the start screen and its script in `/data/adb`, and
+`./uninstall.sh` removes `qt`, `qin-remote`, `qin-usb`, `qin-router`, the app *Mac*, the start screen and its script in `/data/adb`, and
 puts back the settings of Termux, the rotation and Private DNS as they were before the
 first install. If the games project is installed too, the start screen stays with it.
 The other apps and the Termux packages stay; the command names those the installer added.
@@ -71,6 +71,16 @@ the line above, restart the phone and choose *USB stick* again.
 
 The usual USB (files, adb) does not come back: restart the phone. The mode does not outlive a restart.
 
+## Wi-Fi router
+
+`uninstall.sh` switches it off and takes it away. Switched off, it leaves nothing: airplane mode, mobile data
+and the rules of the network are as before, and the name and the password in Android's settings were never
+changed. By hand:
+
+```sh
+adb shell "su -c 'sh /data/adb/service.d/qin-router.sh off; rm -r /data/adb/service.d/qin-router.sh /data/adb/qin-router'"
+```
+
 ## IR remotes and macros
 
 Remotes and macros live in the IR Blaster app's own data. Remove a remote
@@ -81,7 +91,7 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
 
 - `adb shell "su -c 'cd /data/adb && rm -rf qin-start/state/open && sh qin-start/qin-screen.sh as-was && rm -r service.d/qin-start-boot.sh qin-start'"`:
   the screen turns as before, and Termux no longer opens after a reboot. Close Termux first.
-- In Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-usb $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
+- In Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-usb $PREFIX/bin/qin-router $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
   brings back Termux's greeting; keep it if it was yours), and delete the line that ends
   with `# qin-start` from `~/.bashrc`.
 - In `~/.termux/termux.properties` delete `hide-soft-keyboard-on-startup = true`,

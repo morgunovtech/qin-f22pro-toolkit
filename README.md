@@ -4,8 +4,8 @@ Turn a **Duoqin Qin F22 Pro** (a cheap Android-12 keypad phone with a real
 infrared transmitter) into a pocket **diagnostics multitool** — offline-capable,
 free and open-source apps, one command to install. IR remotes for your TVs and
 ACs, network/DNS/HTTP diagnostics from a one-key Termux menu, Wi-Fi and BLE
-scanning, GPS, OBD-II car diagnostics, QR scanning, Markdown notes, and a USB
-stick that any computer can write to.
+scanning, GPS, OBD-II car diagnostics, QR scanning, Markdown notes, a USB
+stick that any computer can write to, and a Wi-Fi router.
 
 Java games for the same phone are a project of their own:
 [ultimate-java-gaming-machine](https://github.com/morgunovtech/ultimate-java-gaming-machine). Each works
@@ -28,7 +28,7 @@ Qin F22 Pro: MediaTek MT6768 (Helio G85), Android 12 (SDK 31), ~3.7 GB RAM,
 640×960 screen, D-pad + T9 keypad, **`/dev/irtx` IR transmitter**, USB host &
 accessory, Bluetooth LE, GPS, camera with flash. No NFC, no IR receiver. The
 bootloader is unlockable and the device runs Magisk, which is what makes the
-USB stick possible.
+USB stick and the Wi-Fi router possible.
 
 The home screen is laid out so any tool is **2–3 key presses** away: navigate
 with the D-pad, launch with OK.
@@ -47,6 +47,7 @@ scripts/
   qin-start-boot.sh opens Termux after a reboot, for the start screen
   qin-remote        TVs, receivers, air conditioners and a Mac by the phone's own keys
   qin-usb           the screen of the USB stick; qin-usb.sh does the work, as root
+  qin-router        the screen of the Wi-Fi router; qin-router.sh does the work, as root
   qt                Qin quick tools — a Termux menu for arrows and OK (no root, every net call times out)
 config/
   apps.tsv          what the installer downloads: version, address, SHA-256
@@ -98,7 +99,7 @@ stay, because their data would go too; only our own *Mac*, which keeps none, is 
 | all the apps, `qt`, Private DNS | Termux opening by itself after a reboot |
 | the start screen when you open Termux | keeping the screen upright in it: on its side the keys may not reach it |
 | IR remotes on the touch screen, in IR Blaster | IR remotes on the phone's own keys |
-| | `backup` of IR remotes and the home screen, the USB stick |
+| | `backup` of IR remotes and the home screen, the USB stick, the Wi-Fi router |
 
 Tested on one phone, which has root. The installer has not been run on a phone
 without it, nor on a second one.
@@ -118,6 +119,7 @@ without it, nor on a second one.
 | **QR / barcodes** | Binary Eye — offline, also generates codes. Does not auto-open links. |
 | **Notes** | Markor — plain `.md` files, offline. |
 | **USB stick for a computer** | Start screen → *USB stick* → connect the cable. The computer reads and writes; eject it there, and the files are on the phone in the folder `USB`. Needs root. |
+| **Internet for other devices** | Start screen → *Wi-Fi router* → *Switch on*. The screen says how many devices are on it and whether there is internet. Needs root. |
 | **Serial port (your boards)** | USB-UART adapter via OTG → Simple USB Terminal → pick device, set baud. 3.3/5 V TTL on your own hardware only. |
 | **Find My / AirTag tracking** | AirGuard — scans for Apple Find My tags and warns if a stranger's tag follows you. |
 | **BLE devices** | BLE Radar — nearby Bluetooth LE devices, signal, vendor. Your own devices only. |
@@ -146,8 +148,9 @@ itself, one key for each line:
 2. **Tools**: `qt`.
 3. **Remote**: TVs, receivers and air conditioners by the phone's keys.
 4. **USB stick**: a disk for any computer.
-5. **Plain Android**: the usual home screen.
-6. **Command line**: Termux as it was.
+5. **Wi-Fi router**: the internet of the SIM card for other devices.
+6. **Plain Android**: the usual home screen.
+7. **Command line**: Termux as it was.
 
 What is not installed is not in the list, and the digits move up. A digit is
 enough, or arrows and OK. The same screen comes up whenever you open Termux. The
@@ -193,6 +196,23 @@ the folder `USB` of its storage. To give the disk away again, choose the line ag
   the computer gets it read-only, to start or install a system from. An `.iso` that cannot start from a
   disk is shown as a CD; macOS does not read that one.
 
+**Wi-Fi router** (`qin-router`, needs root). It shares the internet of the phone: the SIM card's, or
+that of the Wi-Fi the phone is in. The name and the password are those of Android's hotspot:
+Settings → Network & internet → Hotspot & tethering. **Change the password there first**: the one
+from the factory may be the same on other phones; the screen says so while it is in use.
+
+- It stays on until you switch it off, also with nobody on it and with the screen dark, and comes back
+  after a restart. The phone does not sleep meanwhile, so the battery goes faster.
+- Every five seconds it looks whether the hotspot is there, and with somebody on it, whether the internet
+  answers. What fell is put up again; *Breaks* says when that was and how long it took.
+- Switching it on takes the phone out of airplane mode and turns mobile data on; switching it off puts
+  both back.
+- It gives IPv4 only. The names of sites are asked from Cloudflare (`1.1.1.1`), whatever the device has set, and the
+  same address is what the watch pings.
+- With the app [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-android), a tunnel in it and *Allow
+  remote control apps* on in its settings, the devices go out only through that VPN; when it is down they have no
+  internet, and nothing goes past it. This part has been tested without a phone only.
+
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux. Everything in it is done with
 the phone's keys: arrows and OK, or the digit of a line; Back leads one step back and
 stops a check that takes too long; long text is read with the arrows. Only names and
@@ -214,7 +234,7 @@ echo 'export QT_LANG=ru' >> ~/.bashrc   # every run; QT_LANG=en forces English
 
 Every change the setup makes is reversible and documented in
 **[docs/ROLLBACK.md](docs/ROLLBACK.md)**: what `uninstall.sh` does, and by hand the
-apps, the home-screen layout and the USB stick.
+apps, the home-screen layout the USB stick and the Wi-Fi router.
 
 ## What is intentionally *not* here, and why
 
