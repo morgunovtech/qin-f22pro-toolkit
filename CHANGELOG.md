@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.7.0] — 2026-12-27
+
 ### Added
 - *Wi-Fi router* in a hotel: switched on in somebody's Wi-Fi, it shares that Wi-Fi and nothing else. Mobile data is off
   meanwhile, airplane mode is left as it is, and a Wi-Fi that is gone is waited for, looked for and joined again.
