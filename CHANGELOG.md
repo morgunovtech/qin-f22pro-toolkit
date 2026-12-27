@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.9.0] — 2026-12-28
+
+### Added
+- *Wi-Fi router* through home, by Tailscale (`scripts/qin.sh home`): every device on the hotspot goes to the internet through your
+  computer at home, asks it about names, and reaches the services on it whose ports you opened; the rest of that computer, your
+  other Tailscale devices and the home network are closed to them. The devices themselves need nothing.
+- When home is silent nothing goes past it, and the screen says so; *Share without home* and *Share through home* switch by your key.
+  Tailscale that died is started again.
+
+### Fixed
+- The Wi-Fi router could hang for good when one of its processes ended just while it was looked at, for instance after a restart.
+
 ## [2.8.0] — 2026-12-28
 
 ### Added

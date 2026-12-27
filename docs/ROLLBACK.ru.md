@@ -85,6 +85,9 @@ adb shell su -c 'rm -r /data/adb/qin-usb'
 adb shell "su -c 'sh /data/adb/service.d/qin-router.sh off; rm -r /data/adb/service.d/qin-router.sh /data/adb/qin-router'"
 ```
 
+Если на нём стоит Tailscale (`qin.sh home`), обе команды убирают с телефона и его вместе с ключом. На сайте Tailscale машина `qin`
+остаётся в списке: удалите её там. Чтобы оставить роутер, но не ходить через дом, выберите на его экране «Раздавать без дома».
+
 ## Долгое нажатие цифр
 
 `uninstall.sh` убирает его сам. Вручную:

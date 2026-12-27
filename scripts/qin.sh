@@ -5,6 +5,7 @@
 #   qin.sh check              read-only: is everything in place?
 #   qin.sh backup             copy settings from the phone into backup/<date>/
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db (dry-run unless --apply)
+#   qin.sh home [COMPUTER] [--open PORTS]   the Wi-Fi router shares your home by Tailscale; sign in by the link it prints
 #   qin.sh start install      the start screen: Termux opens after a reboot with tools, games or Android; start remove
 # --no-start leaves Termux as it is, without the start screen; --dns turns on ad-blocking Private DNS (AdGuard).
 # Never flashes, resets, uninstalls apps of others or changes security settings. No secrets are copied.
@@ -15,6 +16,8 @@ SHARED=$ROOT
 # shellcheck source=scripts/qin-host.sh
 . "$SHARED/scripts/qin-host.sh"
 DNS=dns.adguard-dns.com
+TS=1.106.6   # Tailscale for the Wi-Fi router, its own build for Linux
+TS_SUM=76acc25127c51ea02241030e996e986144d8b9e1097140bba84bd37853ed0c28
 PACKAGES_QT="openssh dnsutils jq traceroute zip unzip nmap"
 
 # got FILE WHAT — keep FILE if the copy wrote something; else drop the empty file and count it.
@@ -111,10 +114,49 @@ EOF
 # to the new file at once.
 router_on() {
   to_boot scripts/qin-router.sh || { bad "Wi-Fi router: $got"; return 1; }
+  # Only for a phone that shares a home already: it gets a newer Tailscale with a newer installer.
+  [ "$(echo "cat $TSD/version 2>/dev/null || echo none" | root | tail -1)" = none ] || tailscale_on
   put scripts/qin-router qin-router && ok "Wi-Fi router: the command qin-router"
   root <<'EOF' >/dev/null
 [ ! -e /data/adb/qin-router/on ] || sh /data/adb/service.d/qin-router.sh boot
 EOF
+}
+
+TSD=/data/adb/qin-router/home
+# tailscale_on — two programs from Tailscale's own archive, 74 MB on the phone. One that works now is replaced when it starts again.
+tailscale_on() {
+  [ "$(echo "cat $TSD/version 2>/dev/null" | root | tail -1)" != "$TS" ] || { ok "Tailscale $TS"; return; }
+  echo "  ...   Tailscale $TS, 38 MB"
+  fetch "https://pkgs.tailscale.com/stable/tailscale_${TS}_arm64.tgz" $TS_SUM "$TMP/ts.tgz" || return 1
+  mkdir "$TMP/ts" && tar xzf "$TMP/ts.tgz" -C "$TMP/ts" --strip-components 1 || { bad "Tailscale: the archive did not open"; return 1; }
+  adb push "$TMP/ts/tailscale" "$TMP/ts/tailscaled" /data/local/tmp/ >/dev/null 2>&1 </dev/null
+  got=$(root <<EOF
+umask 077; T=/data/local/tmp; mkdir -p $TSD
+for x in tailscale:$(sha "$TMP/ts/tailscale") tailscaled:$(sha "$TMP/ts/tailscaled"); do
+  f=\${x%%:*}; cp \$T/\$f $TSD/\$f.new; rm -f \$T/\$f
+  [ "\$(sha256sum < $TSD/\$f.new | cut -d' ' -f1)" = "\${x#*:}" ] || { rm -f $TSD/*.new; echo "\$f did not arrive whole"; exit 1; }
+done
+chmod 700 $TSD/*.new && mv $TSD/tailscale.new $TSD/tailscale && mv $TSD/tailscaled.new $TSD/tailscaled && echo $TS > $TSD/version && echo in-place
+EOF
+)
+  [ "$(printf '%s\n' "$got" | tail -1)" = in-place ] && ok "Tailscale $TS" || { bad "Tailscale: $got"; return 1; }
+}
+
+# home — the owner signs in by himself: the phone prints a link, he opens it where he is signed in already.
+home() {
+  c=-; o=''
+  while [ $# -gt 0 ]; do case $1 in --open) o=${2:-}; shift;; -*) echo "home: a computer's name, --open PORTS; not '$1'"; exit 1;; *) c=$1;; esac; shift; done
+  # These words go into the phone's shell.
+  case $c$o in *[!A-Za-z0-9.,-]*) echo "home: letters, digits, dots, commas and '-' only"; exit 1;; esac
+  find_root; [ $ROOTED = 1 ] || { bad "it needs root"; finish; return; }
+  [ "$(echo "[ -f /data/adb/service.d/qin-router.sh ] && echo yes" | root)" = yes ] || { bad "no Wi-Fi router on the phone: run install.sh first"; finish; return; }
+  tailscale_on || { finish; return; }
+  echo "  ...   open the link in a browser where you are signed in to Tailscale; it waits ten minutes"
+  if adb shell "su -c 'sh /data/adb/service.d/qin-router.sh login $c $o'" </dev/null; then
+    ok "the Wi-Fi router goes through home; its screen can switch that"
+    todo "login.tailscale.com, Machines, qin: Disable key expiry. Otherwise it asks to sign in again in half a year"
+  else bad "home: see the line above"; fi
+  finish
 }
 
 # keys_on — digits held down on the home screen. The one that runs is replaced at once, without a restart of the phone.
@@ -145,10 +187,12 @@ router_off() {
   [ $ROOTED = 1 ] || return 0
   got=$(root <<'EOF'
 F=/data/adb/service.d/qin-router.sh; D=/data/adb/qin-router
+[ ! -s $D/home/at ] || echo tailscale
 [ ! -f $F ] || [ ! -e $D/on ] || sh $F off || { echo "it did not switch off"; exit 1; }
 rm -rf $F $D; [ -e $F ] || [ -e $D ] || echo gone
 EOF
 )
+  case $got in *tailscale*) todo "login.tailscale.com, Machines: remove qin, the phone is still in the list";; esac
   [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "the Wi-Fi router is gone" || { bad "the Wi-Fi router is still there: $got"; return 1; }
 }
 
@@ -207,9 +251,10 @@ restore_launcher() {
 case "${1:-}" in
   install) preflight; shift; install "$@";;
   uninstall) preflight; uninstall;;
+  home) preflight; shift; home "$@";;
   start) preflight; find_root; start qt "${2:-}"; finish;;
   check) preflight; check; finish;;
   backup) preflight; backup;;
   restore-launcher) preflight; restore_launcher "${2:-}"; [ "$FAIL" = 0 ];;
-  *) sed -n '2,10p' scripts/qin.sh; exit 1;;
+  *) sed -n '2,11p' scripts/qin.sh; exit 1;;
 esac

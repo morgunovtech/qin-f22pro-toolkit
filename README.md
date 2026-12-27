@@ -80,6 +80,30 @@ half-way, run it again.
 - `--dns` — also turn on Private DNS that blocks ads and trackers
   (`dns.adguard-dns.com`). Off by default: AdGuard then answers the phone's name lookups.
 
+### The Wi-Fi router through home
+
+You need a computer at home that is always on, runs Tailscale as an *exit node* and answers about names (port 53), for one
+AdGuard Home: then ads are cut on every device of the hotspot. With the router switched off:
+
+```sh
+./scripts/qin.sh home --open 8096,8123
+```
+
+It puts Tailscale on the phone (38 MB) and prints a link; open it in a browser where you are signed in. The ports after `--open` are
+the services of that computer that the hotspot may use, by its Tailscale address; everything else on it, your other Tailscale
+devices and your home network stay closed. Each run sets the ports anew: without `--open` none is open.
+If several computers offer themselves as an exit node, add the name of one: `home nas --open 8096`.
+Then, on Tailscale's site, choose *Disable key expiry* for the machine `qin`: otherwise it asks to sign in again in half a year. If the phone is lost, remove `qin` there.
+
+- When home does not answer, the hotspot has no internet, and the screen says that home is silent. Nothing goes past it by itself. *Share
+  without home* does it by your key, and stays so until *Share through home*.
+- Names are answered but no site opens? If that computer runs Docker, Docker drops what the exit node forwards. Allow it there
+  (`eth0` is its way to the internet; the rules last until a reboot):
+  `iptables -I DOCKER-USER -i tailscale0 -o eth0 -j ACCEPT` and
+  `iptables -I DOCKER-USER -i eth0 -o tailscale0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`.
+- The phone itself does not go through home, only the devices on its hotspot.
+- The speed is not above what your home line sends. The traffic is that of the phone, a little more than without it.
+
 `./uninstall.sh` removes the menus and puts back the settings that were there. Apps
 stay, because their data would go too; only our own *Mac*, which keeps none, is removed.
 
@@ -137,6 +161,7 @@ security settings, and copies no secrets.
 scripts/qin.sh check              # read-only: is everything in place?
 scripts/qin.sh backup             # copy settings into backup/<date>/ (git-ignored)
 scripts/qin.sh restore-launcher [--apply]  # home-screen layout from config/launcher_4_by_4.db (docs/ROLLBACK.md)
+scripts/qin.sh home               # the Wi-Fi router goes through your home, by Tailscale
 scripts/qin.sh start install      # the start screen alone (start remove)
 ```
 
@@ -226,8 +251,10 @@ from the factory may be the same on other phones; the screen says so while it is
   Wi-Fi that is gone is waited for, so nothing is spent in roaming. To share the SIM card, switch the router off, leave the
   Wi-Fi and switch it on again: then airplane mode goes off and mobile data on.
   Switching the router off puts both back.
-- It gives IPv4 only. The names of sites are asked from Cloudflare (`1.1.1.1`), whatever the device has set; in
-  a Wi-Fi without a VPN, from the server of that Wi-Fi, because only that one knows the sign-in page. The watch pings `1.1.1.1`,
+- **Through home**: with [Tailscale](https://tailscale.com) every device on the hotspot goes to the internet through a computer
+  at home, though it has no Tailscale itself: a console, a TV, a guest's phone. Set it up below.
+- It gives IPv4 only. The names of sites are asked from Cloudflare (`1.1.1.1`), whatever the device has set; through
+  home, from that computer; in a Wi-Fi without a VPN, from the server of that Wi-Fi, because only that one knows the sign-in page. The watch pings `1.1.1.1`,
   and in a Wi-Fi asks Cloudflare for an empty page.
 - With the app [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-android), a tunnel in it and *Allow
   remote control apps* on in its settings, the devices go out only through that VPN; when it is down they have no

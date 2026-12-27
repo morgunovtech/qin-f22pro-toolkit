@@ -7,23 +7,25 @@ ROUTER=${QIN_ROUTER:-/data/adb/service.d/qin-router.sh}
 export LANG=${LANG:-en_US.UTF-8}
 
 TITLE='Wi-Fi router'; EXIT='Exit'; KEEP='Exit, leave it on'; WAIT='One moment...'; ON_='Switch on'; OFF_='Switch off'; LOG='Breaks'; BACK='Back'
-PAGE='Open the sign-in page'
-IS_OFF='Off. Here it would share:'; WIFI='Internet: Wi-Fi'; SIM='Internet: SIM card'; BY_VPN=' by VPN'; NO_BY=', no VPN'; IS_DEAD=$'It stopped by itself.\n  Switch it on again.'
+PAGE='Open the sign-in page'; PAST='Share without home'; INDOORS='Share through home'
+IS_OFF='Off. Here it would share:'; WIFI='Internet: Wi-Fi'; SIM='Internet: SIM card'; BY_VPN=' by VPN'; BY_HOME=' by home'; NO_BY=', no VPN'; IS_DEAD=$'It stopped by itself.\n  Switch it on again.'
 NET='Network'; WORKS='Works. Devices: %s'; NO_AP=$'The Wi-Fi is down,\n  putting it up again...'
 NO_VPN=$'The VPN is down, connecting.\n  Nothing goes past it.'; NO_NET=$'No internet from the\n  operator, waiting for it.'
 SILENT=$'The VPN is silent. Choose\n  another one in AmneziaWG.'; NO_WIFI=$'No internet in this Wi-Fi,\n  waiting. SIM card not used.'
 PORTAL=$'This Wi-Fi asks to sign in.\n  Once, on any device.'; PORTAL_VPN=$'This Wi-Fi asks to sign in:\n  press 1.'
+NO_HOME=$'Home is silent, waiting.\n  Nothing goes past it.'; LOGIN=$'Tailscale asks to sign in:\n  qin.sh home on a computer.'
 WEAK=$'The factory\'s password:\n  change it in Settings.'; NO_LOG='No breaks.'
 NO_ROOT=$'Termux has no root: Magisk,\n  Superuser, switch Termux on.'; NO_FILE=$'qin-router.sh is not on the\n  phone: run install.sh again.'
 FAILED='It did not work:'
 case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
 TITLE='Wi-Fi роутер'; EXIT='Выход'; KEEP='Выйти, не выключая'; WAIT='Секунду...'; ON_='Включить'; OFF_='Выключить'; LOG='Обрывы'; BACK='Назад'
-PAGE='Открыть страницу входа'
-IS_OFF='Выключен. Будет раздавать:'; WIFI='Интернет: Wi-Fi'; SIM='Интернет: SIM-карта'; BY_VPN=' через VPN'; NO_BY=', без VPN'; IS_DEAD=$'Он сам остановился.\n  Включите ещё раз.'
+PAGE='Открыть страницу входа'; PAST='Раздавать без дома'; INDOORS='Раздавать через дом'
+IS_OFF='Выключен. Будет раздавать:'; WIFI='Интернет: Wi-Fi'; SIM='Интернет: SIM-карта'; BY_VPN=' через VPN'; BY_HOME=' через дом'; NO_BY=', без VPN'; IS_DEAD=$'Он сам остановился.\n  Включите ещё раз.'
 NET='Сеть'; WORKS='Работает. Устройств: %s'; NO_AP=$'Wi-Fi пропал,\n  поднимаю снова...'
 NO_VPN=$'VPN не отвечает, подключаю.\n  Мимо него ничего не идёт.'; NO_NET=$'Нет интернета от\n  оператора, жду его.'
 SILENT=$'VPN молчит. Выберите другой\n  туннель в AmneziaWG.'; NO_WIFI=$'В этом Wi-Fi нет интернета,\n  жду. SIM-карту не трогаю.'
 PORTAL=$'Этот Wi-Fi просит войти.\n  Один раз, с любого экрана.'; PORTAL_VPN=$'Этот Wi-Fi просит войти:\n  нажмите 1.'
+NO_HOME=$'Дом не отвечает, жду его.\n  Мимо него ничего не идёт.'; LOGIN=$'Tailscale просит войти:\n  на компьютере qin.sh home.'
 WEAK=$'Пароль сети заводской:\n  смените его в настройках.'; NO_LOG='Обрывов не было.'
 NO_ROOT=$'У Termux нет root: Magisk,\n  Superuser, включить Termux.'; NO_FILE=$'Нет файла qin-router.sh:\n  запустите install.sh ещё раз.'
 FAILED='Не получилось:';;
@@ -43,15 +45,15 @@ draw() {
 
 # look — what the router is doing now: STATE, the words for it and the lines to choose from. The last line is always 0, the way out.
 look() {
-  local now ap vpn net n via src by
+  local now ap vpn net n via src more='' by
   now=$(root "$ROUTER" status)
   [ "$now" != "$STATE" ] || return 1
   # The chosen line stays while only the words change.
   [ "${now%% *}" = "${STATE%% *}" ] || at=0
   STATE=$now
-  case $now in 'on '*) read -r _ ap vpn net n via src <<< "$now";; *) read -r _ via src <<< "$now";; esac
+  case $now in 'on '*) read -r _ ap vpn net n via src more <<< "$now";; *) read -r _ via src more <<< "$now";; esac
   if [ "$src" = wifi ]; then by=$WIFI; else by=$SIM; fi
-  if [ "$via" = vpn ]; then by=$by$BY_VPN; else by=$by$NO_BY; fi
+  case $via in home) by=$by$BY_HOME;; vpn) by=$by$BY_VPN;; *) by=$by$NO_BY;; esac
   case $now in
     'off '*) TEXT=$IS_OFF$'\n  '$by; ITEMS=("$ON_"); ACTS=(on);;
     dead) TEXT=$IS_DEAD; ITEMS=("$ON_" "$OFF_"); ACTS=(on off);;
@@ -59,14 +61,17 @@ look() {
     'on '*) ITEMS=("$KEEP" "$OFF_"); ACTS=(quit off)
       if [ "$ap" != up ]; then TEXT=$NO_AP
       # In the place of the line that leaves: the digits of the others stay, and 0 leaves too.
-      elif [ "$net" = portal ]; then ITEMS[0]=$PAGE; ACTS[0]=page; TEXT=$PORTAL; [ "$via" != vpn ] || TEXT=$PORTAL_VPN
+      elif [ "$net" = portal ]; then ITEMS[0]=$PAGE; ACTS[0]=page; TEXT=$PORTAL; [ "$via" = direct ] || TEXT=$PORTAL_VPN
       elif [ "$net" != up ]; then TEXT=$NO_NET; [ "$src" != wifi ] || TEXT=$NO_WIFI
-      elif [ "$vpn" = silent ]; then TEXT=$SILENT; elif [ "$vpn" = down ]; then TEXT=$NO_VPN
+      elif [ "$vpn" = silent ]; then TEXT=$SILENT; elif [ "$vpn" = login ]; then TEXT=$LOGIN
+      elif [ "$vpn" = down ]; then TEXT=$NO_VPN; [ "$via" != home ] || TEXT=$NO_HOME
       else TEXT=${WORKS/\%s/$n}$'\n  '$by; fi
       TEXT="$NET: $NAME"$'\n  '"$TEXT";;
     *) TEXT="$FAILED"$'\n  '"$now"; ITEMS=(); ACTS=();;
   esac
   [ -z "$OLD" ] || TEXT="$TEXT"$'\n  '"$WEAK"
+  # The other way, when there is a home to go through: the owner's choice, kept for the next time.
+  case "$via $more" in 'home '*) ITEMS+=("$PAST"); ACTS+=(past);; *' past') ITEMS+=("$INDOORS"); ACTS+=(home);; esac
   ITEMS+=("$LOG" "$EXIT"); ACTS+=(log quit)
 }
 
@@ -86,7 +91,7 @@ choose() {
         esac;;
       # The T9 keyboard turns a short press of a digit into a letter of that key.
       0|' ') n=$((${#ITEMS[@]}-1));;
-      1|,|.) n=0;; 2|[abcABC]|а|б|в|г|А|Б|В|Г) n=1;; 3|[defDEF]|д|е|ж|з|Д|Е|Ж|З) n=2;;
+      1|,|.) n=0;; 2|[abcABC]|а|б|в|г|А|Б|В|Г) n=1;; 3|[defDEF]|д|е|ж|з|Д|Е|Ж|З) n=2;; 4|[ghiGHI]|и|й|к|л|И|Й|К|Л) n=3;;
     esac
     [ -n "$n" ] && [ "$n" -lt ${#ITEMS[@]} ] || continue
     [ "$n" != $((${#ITEMS[@]}-1)) ] || case $k in 0|' ') ;; *) continue;; esac
