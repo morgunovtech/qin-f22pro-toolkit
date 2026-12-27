@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- Docs of the USB stick: tried with Windows 10 and Linux too; what to do when a computer does not see it;
+  when not to delete its disk.
+
 ## [2.6.0] — 2026-12-27
 
 ### Added
