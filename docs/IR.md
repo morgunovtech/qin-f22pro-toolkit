@@ -80,8 +80,8 @@ remotes have in IR Blaster:
 degrees, mode, speed. A recorded `TEMP+` is always the same degrees, and a recorded `POWER` always
 turns it off. *Remote* knows such a recording by its checksum and builds the signals itself. It keeps
 the state on the phone and shows it at the bottom. `1` always turns on and `9` always turns off; a
-conditioner with a plain on / off button is switched over by either of them. If the conditioner was changed by another remote, press
-any key: it gets everything the phone shows.
+conditioner with a plain on / off button is switched over by either of them. If the conditioner was changed by
+another remote, press any key: it gets everything the phone shows.
 
 ## A Mac by the phone's keys
 
