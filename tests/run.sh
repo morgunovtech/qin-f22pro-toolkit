@@ -267,6 +267,7 @@ for k in $PRESS; do
   case $k in +*) sleep 1;; -*) sleep 0.5; echo /top-app > "$CPUSET_FILE";; esac
   echo "EV_KEY       KEY_${k#[+-]}             UP"; echo 'EV_SYN       SYN_REPORT           00000000'
 done
+exec sleep 297   # the real one never ends by itself
 EOF
 chmod +x "$S/service" "$S/pidof" "$S/getevent"
 # shellcheck disable=SC2016
@@ -325,15 +326,25 @@ is "remote: Back in the rooms is the whole list, Back there is the remote" "$(re
 is "remote: 7 goes through the rooms too" "$(remote '7 7 7 7 UP 7 UP' "$W/rooms.json")" "00FD0001 20DF0001 "
 rm -f "$W/home/remote.air.Midea"; echo Midea > "$W/home/remote"
 is "remote: one of Midea alone" "$(remote 'UP 7 7 9' "$W/one.json")" "midea:A18048FFFF56 midea:A10048FFFFD6 "
+# --- names
+jq 'map(select(.name == "Midea")) | .[1] = (.[0] | .name = "Other") | .[0].name = "Midea"' "$W/remotes.json" > "$W/two.json"
+is "remote: another Midea has a state of its own" "$(remote 'UP 7 UP' "$W/two.json")" "midea:A18049FFFF57 midea:A18048FFFF56 "
+jq 'map(select(.name == "LG" or .name == "Air") | .name = "Bedroom")' "$W/remotes.json" > "$W/two.json"
+is "remote: one name for two kinds is two remotes" "$(remote '1 UP 7 UP' "$W/two.json")$(cat "$W/home/remote")" "20DF0001 38000,3,4500,4200,600 Bedroom (air)"
+jq 'map(select(.name == "LG") | .buttons |= map(select(.image == "UP" or .image == "DOWN" or .image == "OK") | {image, protocol: "nec", protocolParams: {hex: "20df00FF"}}))' "$W/remotes.json" > "$W/two.json"
+is "remote: Home of an LG with codes as text" "$(remote 2 "$W/two.json")" "20DF3EC1 "
 # --- the Mac is a line of the same list, when its app is there
 # shellcheck disable=SC2016
 for x in cmd am; do printf '#!%s\necho "$*" >> "$SENT.%s"; [ %s = am ] || echo package:tech.morgunov.qinmac\n' "$(type -P bash)" $x $x > "$S/$x"; chmod +x "$S/$x"; done
 is "remote: the Mac is opened from the list, which stays" "$(remote '+7 6')$(cat "$W/sent.am")$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | has '6  Mac')" "start -n tech.morgunov.qinmac/.Remote2"
+is "remote: the Mac used last is opened at once, 7 there is the next remote" "$(rm "$W/sent.am"; remote '-7 UP')$(cat "$W/sent.am")" "00FD0001 start -n tech.morgunov.qinmac/.Remote"
+is "remote: 7 comes to the Mac too, and in another app nothing is sent" "$(rm "$W/sent.am"; echo Midea > "$W/home/remote"; remote '7 -UP')$(cat "$W/sent.am" "$W/home/remote")" "start -n tech.morgunov.qinmac/.Remote
+Mac"
 rm "$S/cmd" "$S/am"
 echo '[]' > "$W/none.json"
 is "remote: none in the app" "$(remote UP "$W/none.json")$(has 'No remote yet' < "$W/screen")" 1
 is "remote: no root" "$(stub su 'exit 1'; QIN_ROOT='' QIN_SYS=$S QIN_SCREEN=/dev/null QT_LANG=en bash scripts/qin-remote < /dev/null 2>&1 | has 'no root')" 1
-is "remote: nothing is left running" "$(pgrep -f "$S/getevent" | grep -c .)" 0
+is "remote: nothing is left running" "$(pgrep -f "sleep 297" | grep -c .)" 0
 fi
 
 # --- the app "Mac": its package without Android's tools

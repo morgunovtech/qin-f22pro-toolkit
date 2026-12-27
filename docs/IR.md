@@ -73,15 +73,17 @@ remotes have in IR Blaster:
 
 - *TV: Bedroom* and *TV: Living room* are one line, *TV*, with the rooms behind it;
 - remotes of the same name are one remote: a key sends the codes of all of them, 0.3 s apart, and the
-  one the phone is aimed at obeys. Good for two air conditioners; do not do it with televisions, a key
-  held down is slow then and one of ours missed presses.
+  one the phone is aimed at obeys. Good for two air conditioners; do not do it with televisions: a key
+  held down is slow then, and one of ours missed presses;
+- a television and an air conditioner of the same name stay apart: *Bedroom* and *Bedroom (air)*.
 
-**Midea air conditioners** with a 48-bit remote get the whole state with every button: on or off,
+**Midea air conditioners** with a 48-bit remote get the whole state with most buttons: on or off,
 degrees, mode, speed. A recorded `TEMP+` is always the same degrees, and a recorded `POWER` always
 turns it off. *Remote* knows such a recording by its checksum and builds the signals itself. It keeps
 the state on the phone and shows it at the bottom. `1` always turns on and `9` always turns off; a
 conditioner with a plain on / off button is switched over by either of them. If the conditioner was changed by
-another remote, press any key: it gets everything the phone shows.
+another remote, press `1`: it turns on with everything the phone shows. Up, down, OK, `2`, `3`, `5` and
+`9` send the whole state too; `4`, `6`, `8` and `#` only switch one thing over.
 
 ## A Mac by the phone's keys
 
@@ -92,7 +94,8 @@ A Mac has no infrared, so for it the phone is a Bluetooth keyboard. The app *Mac
 ./mac-remote/build.sh
 ```
 
-Turn Bluetooth on, pair the phone with the Mac, then *Remote* → *Mac*. It is connected only while it
-is on the screen. When another app has been the keyboard before, it turns Bluetooth off and on once by itself.
+Pair the phone with the Mac once. After that *Remote* → *Mac* is all: it turns Bluetooth on, connects by
+itself in a few seconds and tries again when it fails; nothing is touched on the Mac. *Remote* opens it at
+once when it was the last one used. It is connected only while it is on the screen. When another app has been the keyboard before, it turns Bluetooth off and on once by itself.
 
 Point the phone's IR transmitter at your own equipment only.

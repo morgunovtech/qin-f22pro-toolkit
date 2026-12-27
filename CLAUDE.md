@@ -37,4 +37,4 @@ them. Tearing it down is `gh repo delete`.
   `config/toolkit.pin`. A change in them that both must have: raise `QIN_SHARED` in
   `qin-root.sh`, release here, then move the pin there.
 - Scripts are POSIX/bash, dependency-free ; `scripts/qin.sh` never flashes,
-  resets, uninstalls apps, changes security settings, or copies secrets.
+  resets, uninstalls apps of others, changes security settings, or copies secrets.

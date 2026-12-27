@@ -41,7 +41,8 @@ MIDEA_HELP=$AIR_HELP
 stop() { clear; printf '\n%s\n\n%s' "$1" "$GO"; IFS= read -rsn1; exit 1; }
 
 # remotes — a line for every key: number of the remote, its kind, its name, the key, the code. The same key has several names
-# in the app. An air conditioner is known by its temperature, a receiver by its keys for sources; others are left out.
+# in the app. A remote with the name of another kind of remote gets its own kind after the name: "Bedroom (air)".
+# An air conditioner is known by its temperature, a receiver by its keys for sources; others are left out.
 # LG's Home is not in the app's list for LG; the code is LG's own, for every remote of that make (they begin with 20DF).
 remotes() {
   jq -r '{UP:["UP"], DOWN:["DOWN"], LEFT:["LEFT"], RIGHT:["RIGHT"], OK:["OK"], BACK:["BACK","RETURN","EXITRETURN"],
@@ -62,9 +63,10 @@ remotes() {
     | (if $has | contains(["WARMER","COLDER"]) then "AIR"
        elif ($has | contains(["LOUD","QUIET"])) and ($has - ($has - ["TV","BD","SAT","GAME","VIDEO","CD"]) | length) > 2 then "AUDIO"
        elif $has | contains(["UP","DOWN","OK"]) then "TV" else empty end) as $kind
-    | (if $kind != "TV" or ($has | contains(["HOME"])) or ($keys[0].c | type) != "number" or ($keys[0].c / 65536 | floor) != 8415
+    | (if $kind != "TV" or ($has | contains(["HOME"])) or ($keys[0].c | if type == "number" then (. / 65536 | floor) != 8415 else test("^0x20DF"; "i") | not end)
        then $keys else $keys + [{k: "HOME", c: 551501505}] end)[]
-    | [$n, $kind, $name, .k, .c] | @tsv' 2>/dev/null
+    | [$n, $kind, $name, .k, .c] | @tsv' 2>/dev/null |
+    awk -F '\t' -v OFS='\t' -v mac="$MAC" 'BEGIN {kind[mac]="MAC"} !($3 in kind) {kind[$3]=$2} kind[$3] != $2 {$3=$3 " (" tolower($2) ")"} 1'
 }
 
 # use NAME — takes the keys of this remote: SENDS says what a key of the phone sends, SAY what is written then.
@@ -81,7 +83,7 @@ use() {
   done <<< "$ALL"
   mkdir -p "${LAST%/*}" 2>/dev/null && printf '%s\n' "$NAME" > "$LAST"
   case ${CODES[WARMER]} in state*) KIND=MIDEA; CODES[OFF]=${CODES[POWER]}; AIR_STATE=$LAST.air.${NAME//[^[:alnum:]]/_}
-    read -r ON TEMP MODE FAN SLEEP _ 2>/dev/null < "$AIR_STATE"
+    ON=''; read -r ON TEMP MODE FAN SLEEP _ 2>/dev/null < "$AIR_STATE"
     [[ "$ON $TEMP $MODE $FAN $SLEEP" =~ ^[01]\ (1[7-9]|2[0-9]|30)\ [0-4]\ [0-3]\ [01]$ ]] || { ON=0; TEMP=24; MODE=0; FAN=0; SLEEP=0; };;
   esac
   IFS='|' read -ra all <<< "${!KIND}"
@@ -212,12 +214,16 @@ draw_list() {
   printf '\n   0  %s\n' "$EXIT"
   [ -z "$ONLY" ] || printf '\n  %s\n' "$WHOLE"
 }
-# The next remote; the Mac is only in the list.
+# The Mac has a screen of its own, the app; behind it the list waits. A 7 pressed there is heard here and is the next remote.
+open_mac() {
+  NOW=$MAC; mkdir -p "${LAST%/*}" 2>/dev/null && printf '%s\n' "$MAC" > "$LAST"
+  open_list; AWAY=1; root -c "$SYS/am start -n $MAC_APP/.Remote" >/dev/null
+}
 use_next() {
   local i
   for i in "${!ROWS[@]}"; do [ "${ROWS[i]}" != "$NOW" ] || break; done
-  i=$(( (i+1)%${#ROWS[@]} )); [ "${ROWS[i]}" != "$MAC" ] || i=$(( (i+1)%${#ROWS[@]} ))
-  use "${ROWS[i]}"; draw
+  i=$(( (i+1)%${#ROWS[@]} ))
+  if [ "${ROWS[i]}" = "$MAC" ]; then open_mac; else LIST=''; use "${ROWS[i]}"; draw; fi
 }
 redraw() { if [ -n "$LIST" ]; then draw_list; else draw; fi; }
 
@@ -239,7 +245,7 @@ cleanup() {
   stty echo 2>/dev/null; printf '\033[?25h'
 }
 
-KEYS=''; TMP=''; NOW=''; trap cleanup EXIT; trap 'exit 0' HUP TERM INT
+KEYS=''; TMP=''; NOW=''; AWAY=''; trap cleanup EXIT; trap 'exit 0' HUP TERM INT
 stty -echo 2>/dev/null   # the terminal hears the same keys and must not show them
 root_open; root "$SCREEN" upright >/dev/null; root "$SCREEN" no-keyboard >/dev/null
 [ "$(root -c 'echo yes')" = yes ] || stop "$NO_ROOT"
@@ -258,8 +264,8 @@ KEYS=$(root -c "n=\$($SYS/grep -l mtk-kpd $INPUT/event*/device/name) && n=\${n%/
 
 # The remote used last; the first time, the list.
 last=$(cat "$LAST" 2>/dev/null); [ ${#ROWS[@]} -gt 1 ] || last=${ROWS[0]}
-for n in "${ROWS[@]}"; do [ "$n" != "$last" ] || [ "$n" = "$MAC" ] || NOW=$n; done
-if [ -n "$NOW" ]; then LIST=''; use "$NOW"; draw; else open_list; fi
+for n in "${ROWS[@]}"; do [ "$n" != "$last" ] || NOW=$n; done
+if [ "$NOW" = "$MAC" ]; then open_mac; elif [ -n "$NOW" ]; then LIST=''; use "$NOW"; draw; else open_list; fi
 size=$(stty size); full=${size% *}; HELD=''; wait=0.5; since=0; LOW=''
 while :; do
   # A key held down is sent again and again, the first time after a longer wait.
@@ -275,16 +281,17 @@ while :; do
     if [ "${now% *}" -lt "$full" ] 2>/dev/null && in_front; then root "$SCREEN" no-keyboard >/dev/null; fi
     continue
   fi
-  in_front || { HELD=''; continue; }
+  in_front || { HELD=''; [ "$AWAY$K" != 17 ] || { AWAY=''; use_next; }; continue; }
+  AWAY=''
   [ "$K" != 0 ] || { clear; exit 0; }
   if [ -n "$LIST" ]; then
     case $K in
       UP) at=$(( (at+${#VIEW[@]}-1)%${#VIEW[@]} )); draw_list; continue;; DOWN) at=$(( (at+1)%${#VIEW[@]} )); draw_list; continue;;
-      OK) ;; BACK) if [ -n "$ONLY" ]; then open_list; elif [ -n "$NOW" ]; then LIST=''; draw; fi; continue;;
+      OK) ;; BACK) if [ -n "$ONLY" ]; then open_list; elif [ -n "$NOW" ] && [ "$NOW" != "$MAC" ]; then LIST=''; draw; fi; continue;;
       [1-9]) [ "$K" -le ${#VIEW[@]} ] || continue; at=$((K-1));; *) continue;;
     esac
     case ${VIEW[at]} in
-      "$MAC") root -c "$SYS/am start -n $MAC_APP/.Remote" >/dev/null; draw_list;;
+      "$MAC") open_mac;;
       *': ') open_list "${VIEW[at]%: }";;
       *) LIST=''; use "${VIEW[at]}"; draw;;
     esac

@@ -17,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 - *Remote* keeps the state of a Midea air conditioner and shows it: degrees, mode, speed. Such a
   conditioner is told its whole state every time, so recorded buttons only repeat one state.
 - *Mac* in the same list: a Mac over Bluetooth by the phone's keys (arrows, Enter, Esc, volume, play,
-  brightness). It is a small app of this project, built from source by `mac-remote/build.sh`.
+  brightness). Paired once, it turns Bluetooth on and connects by itself. It is a small app of this project, built from source by `mac-remote/build.sh`.
 
 ### Changed
 - `QIN_SHARED` is 4: the start screen has one more line.

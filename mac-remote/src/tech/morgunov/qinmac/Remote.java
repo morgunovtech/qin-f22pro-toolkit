@@ -41,6 +41,8 @@ public class Remote extends Activity {
     private boolean visible;
     private boolean leaving;
     private boolean restarted;
+    private boolean opening;
+    private int again;
     private String status = "";
 
     private static byte[] bytes(int... values) {
@@ -49,6 +51,7 @@ public class Remote extends Activity {
         return b;
     }
 
+    private String off() { return say("Bluetooth is off. Any key: turn it on", "Bluetooth выключен. Любая кнопка: включить"); }
     private String say(String en, String russian) { return ru ? russian : en; }
 
     @Override protected void onCreate(Bundle state) {
@@ -70,18 +73,31 @@ public class Remote extends Activity {
     }
 
     private void open() {
-        if (adapter == null || !adapter.isEnabled()) {
-            show(say("Bluetooth is off. Any key: turn it on", "Bluetooth выключен. Любая кнопка: включить"));
-            return;
-        }
+        if (opening || adapter == null) return;
+        if (!adapter.isEnabled()) { opening = true; show(say("Turning Bluetooth on...", "Включаю Bluetooth...")); adapter.enable(); turnedOn(20); return; }
         show(say("Looking for the Mac...", "Ищу Mac..."));
-        adapter.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
+        opening = adapter.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
             @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                opening = false;
                 hid = (BluetoothHidDevice) proxy;
                 register(4);
             }
-            @Override public void onServiceDisconnected(int profile) { hid = null; connected = registered = false; }
+            /** Bluetooth has gone off, and with it every answer still waited for. */
+            @Override public void onServiceDisconnected(int profile) {
+                hid = null; opening = connected = registered = false;
+                if (leaving) left(); else if (visible && !restarted) show(off());
+            }
         }, BluetoothProfile.HID_DEVICE);
+    }
+
+    private void turnedOn(final int tries) {
+        later(500, new Runnable() { @Override public void run() {
+            boolean on = adapter.isEnabled();
+            if (visible && !on && tries > 0) { turnedOn(tries - 1); return; }
+            opening = false;
+            if (!visible) return;
+            if (on) open(); else show(off());
+        } });
     }
 
     /** Android lets one app at a time be a keyboard. When the one before was killed with a connection open, its place stays
@@ -117,11 +133,12 @@ public class Remote extends Activity {
         } else leave();
     }
     private void leave() {
-        if (registered && hid != null) hid.unregisterApp(); else left();
+        if (!registered || hid == null || !hid.unregisterApp()) { left(); return; }
+        later(2000, new Runnable() { @Override public void run() { if (leaving) left(); } });
     }
     private void left() {
         if (hid != null) adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid);
-        hid = null; connected = registered = leaving = false;
+        hid = null; opening = connected = registered = leaving = false;
         if (visible) open();
     }
 
@@ -129,14 +146,16 @@ public class Remote extends Activity {
         @Override public void onAppStatusChanged(BluetoothDevice device, boolean now) {
             registered = now;
             if (leaving) { if (!now) left(); }
-            else if (now) { restarted = false; connect(); }
+            else if (now) { restarted = false; again = 5; connect(); }
         }
         @Override public void onConnectionStateChanged(BluetoothDevice device, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED) {
-                mac = device; connected = true; show(say("Connected", "Связь есть"));
+                mac = device; connected = true; again = 5; show(say("Connected", "Связь есть"));
             } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                 connected = false;
-                if (leaving) leave(); else show(say("No connection. Any key: try again", "Нет связи. Любая кнопка: ещё раз"));
+                if (leaving) leave();
+                else if (again-- > 0) later(1500, new Runnable() { @Override public void run() { if (visible && !connected && !leaving) connect(); } });
+                else show(say("No connection. Any key: try again", "Нет связи. Любая кнопка: ещё раз"));
             }
         }
         @Override public void onGetReport(BluetoothDevice device, byte type, byte id, int size) {
@@ -164,10 +183,10 @@ public class Remote extends Activity {
 
     private void show(String now) {
         status = now;
-        String name = mac == null ? "Mac" : mac.getName();
+        String name = mac == null || mac.getName() == null ? "Mac" : mac.getName();   // no name while Bluetooth is off
         screen.setText(name + "\n\n" + say(
-            "Arrows, OK: as on a keyboard\nBack: Esc\n\n*  quieter       #  louder\n1  space         2  full screen\n3  mute          4  track back\n5  next track    6  play/pause\n8  brighter      9  dimmer\n\n0  exit",
-            "Стрелки, OK: как на клавиатуре\nНазад: Esc\n\n*  тише          #  громче\n1  пробел        2  весь экран\n3  без звука     4  трек назад\n5  трек вперёд   6  пуск/пауза\n8  ярче          9  темнее\n\n0  выход")
+            "Arrows, OK: as on a keyboard\nBack: Esc\n\n*  quieter       #  louder\n1  space         2  full screen\n3  mute          4  track back\n5  next track    6  play/pause\n8  brighter      9  dimmer\n\n7  next remote\n0  exit",
+            "Стрелки, OK: как на клавиатуре\nНазад: Esc\n\n*  тише          #  громче\n1  пробел        2  весь экран\n3  без звука     4  трек назад\n5  трек вперёд   6  пуск/пауза\n8  ярче          9  темнее\n\n7  следующий пульт\n0  выход")
             + "\n\n" + status);
     }
 
@@ -203,17 +222,17 @@ public class Remote extends Activity {
 
     @Override public boolean onKeyDown(int code, KeyEvent event) {
         int key = key(code), media = media(code);
-        if (key == 0 && media == 0) return code == KeyEvent.KEYCODE_0 || super.onKeyDown(code, event);
+        if (key == 0 && media == 0) return code == KeyEvent.KEYCODE_0 || code == KeyEvent.KEYCODE_7 || super.onKeyDown(code, event);
         if (event.getRepeatCount() > 0) return true;
-        if (adapter != null && !adapter.isEnabled()) startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
-        else if (leaving) return true;
-        else if (!connected) connect();
+        if (leaving) return true;
+        else if (hid == null || !adapter.isEnabled()) open();
+        else if (!connected) { again = 5; connect(); }
         else if (key != 0) keyboard(code == KeyEvent.KEYCODE_2 ? CONTROL_COMMAND : 0, key);
         else consumer(media);
         return true;
     }
     @Override public boolean onKeyUp(int code, KeyEvent event) {
-        if (code == KeyEvent.KEYCODE_0) { moveTaskToBack(true); return true; }
+        if (code == KeyEvent.KEYCODE_0 || code == KeyEvent.KEYCODE_7) { moveTaskToBack(true); return true; }
         if (key(code) == 0 && media(code) == 0) return super.onKeyUp(code, event);
         if (hid != null && !leaving) release();
         return true;

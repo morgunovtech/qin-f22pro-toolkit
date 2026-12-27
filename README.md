@@ -37,7 +37,7 @@ with the D-pad, launch with OK.
 
 ```
 install.sh          one command: apps, Termux with qt, the start screen
-uninstall.sh        takes it off again; the apps stay
+uninstall.sh        takes it off again; the apps stay, except our Mac
 scripts/
   qin.sh            install / check / back up from a Mac or Linux box (adb)
   qin-host.sh       the part of the installer shared with the games project
@@ -126,7 +126,7 @@ without it, nor on a second one.
 
 ## The scripts
 
-`qin.sh` runs on the computer; it never flashes, resets, uninstalls apps or changes
+`qin.sh` runs on the computer; it never flashes, resets, uninstalls others' apps or changes
 security settings, and copies no secrets.
 
 ```sh
