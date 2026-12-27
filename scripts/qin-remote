@@ -18,10 +18,10 @@ export LANG=${LANG:-en_US.UTF-8}
 TV='~UP UP ↑|~DOWN DOWN ↓|~LEFT LEFT ←|~RIGHT RIGHT →|OK OK OK|BACK BACK Back|~* QUIET quieter|~# LOUD louder|1 POWER on / off|2 HOME home|3 MUTE mute|4 SOURCE source|5 MENU settings|6 PLAY play/pause|8 NEXT channel +|9 PREV channel -'
 AUDIO='~UP LOUD louder|~DOWN QUIET quieter|OK MUTE mute|~* QUIET quieter|~# LOUD louder|1 POWER on / off|2 TV TV|3 MUTE mute|4 BD BD/DVD|5 SAT SAT/CATV|6 GAME GAME|8 VIDEO VIDEO|9 CD SA-CD/CD'
 AIR='UP WARMER warmer|DOWN COLDER colder|OK MODE mode|* FOLLOW follow me|# VENT fan only|1 POWER on / off|2 MODE mode|3 FAN fan speed|4 SWING swing|5 SLEEP sleep|6 TIMER timer|8 LIGHT light|9 TIMEROFF timer off'
-MIDEA='UP WARMER warmer|DOWN COLDER colder|OK MODE mode|1 POWER on / off|2 MODE mode|3 FAN fan speed|4 SWING swing|5 SLEEP sleep|8 LIGHT light'
+MIDEA='UP WARMER warmer|DOWN COLDER colder|OK MODE mode|# VENT fan only|1 POWER on|2 MODE mode|3 FAN fan speed|4 SWING swing|5 SLEEP sleep|6 TIMER timer|8 LIGHT light|9 OFF off'
 MODES=(cool dry auto heat fan); SPEEDS=(auto low medium high); ASLEEP='sleep'; OFF='off'
 TV_HELP='Arrows, OK, Back: the TV menu'; AUDIO_HELP='Up, down: volume. OK: mute'; AIR_HELP='Up, down: temperature. OK: mode'
-TVS='TVs'; AIRS='Air conditioners'; ALL_OF_THEM='Back: all remotes'
+TVS='TV'; AIRS='Air conditioner'
 OTHER='another remote'; EXIT='exit'; CHOOSE='Which remote?'; NONE='This remote has no such key'
 NO_ROOT='Termux has no root: Magisk, Superuser, switch Termux on.'
 NO_REMOTES='No remote yet. Add one in the app IR Blaster: Remotes, Add.'
@@ -30,10 +30,10 @@ case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
 TV='~UP UP ↑|~DOWN DOWN ↓|~LEFT LEFT ←|~RIGHT RIGHT →|OK OK OK|BACK BACK Назад|~* QUIET тише|~# LOUD громче|1 POWER вкл/выкл|2 HOME домой|3 MUTE без звука|4 SOURCE источник|5 MENU настройки|6 PLAY пуск/пауза|8 NEXT канал +|9 PREV канал -'
 AUDIO='~UP LOUD громче|~DOWN QUIET тише|OK MUTE без звука|~* QUIET тише|~# LOUD громче|1 POWER вкл/выкл|2 TV TV|3 MUTE без звука|4 BD BD/DVD|5 SAT SAT/CATV|6 GAME GAME|8 VIDEO VIDEO|9 CD SA-CD/CD'
 AIR='UP WARMER теплее|DOWN COLDER холоднее|OK MODE режим|* FOLLOW следовать|# VENT вентилятор|1 POWER вкл/выкл|2 MODE режим|3 FAN обороты|4 SWING жалюзи|5 SLEEP сон|6 TIMER таймер|8 LIGHT подсветка|9 TIMEROFF таймер выкл'
-MIDEA='UP WARMER теплее|DOWN COLDER холоднее|OK MODE режим|1 POWER вкл/выкл|2 MODE режим|3 FAN обороты|4 SWING жалюзи|5 SLEEP сон|8 LIGHT подсветка'
+MIDEA='UP WARMER теплее|DOWN COLDER холоднее|OK MODE режим|# VENT вентилятор|1 POWER включить|2 MODE режим|3 FAN обороты|4 SWING жалюзи|5 SLEEP сон|6 TIMER таймер|8 LIGHT подсветка|9 OFF выключить'
 MODES=(холод осушение авто тепло вентилятор); SPEEDS=(авто мало средне много); ASLEEP='сон'; OFF='выключен'
 TV_HELP='Стрелки, OK, Назад: меню ТВ'; AUDIO_HELP='Вверх, вниз: звук. OK: тишина'; AIR_HELP='Вверх, вниз: градусы. OK: режим'
-TVS='Телевизоры'; AIRS='Кондиционеры'; ALL_OF_THEM='Назад: все пульты'
+TVS='Телевизор'; AIRS='Кондиционер'
 OTHER='другой пульт'; EXIT='выход'; CHOOSE='Какой пульт?'; NONE='На этом пульте такой кнопки нет'
 NO_ROOT='У Termux нет прав root: Magisk, Superuser, включить Termux.'
 NO_REMOTES='Пультов ещё нет. Добавьте в приложении IR Blaster: Пульты, Добавить.'
@@ -69,17 +69,25 @@ remotes() {
     | [$n, $kind, $name, .k, .c] | @tsv' 2>/dev/null
 }
 
-# use NUMBER — takes the keys of this remote: SENDS says what a key of the phone sends, SAY what is written then.
+# use ROW — takes the keys of this line of the list: SENDS says what a key of the phone sends, SAY what is written then.
+# The televisions are one remote, and so are the air conditioners: a key sends the codes of all of them one after another,
+# and the one that the phone is aimed at obeys. CODES has a code on a line.
 use() {
   local n kind name k c line all
-  CODES=(); SENDS=(); SAY=(); AGAIN=()
-  while IFS=$'\t' read -r n kind name k c; do [ "$n" != "$1" ] || { KIND=$kind; NAME=$name; CODES[$k]=$c; }; done <<< "$ALL"
-  NOW=$1; mkdir -p "${LAST%/*}" 2>/dev/null && printf '%s\n' "$NAME" > "$LAST"
-  if [ "$KIND" = AIR ] && midea "${CODES[WARMER]}"; then
-    KIND=MIDEA; AIR_STATE=$LAST.air.${NAME//[^[:alnum:]]/_}
-    read -r ON TEMP MODE FAN SLEEP _ 2>/dev/null < "$AIR_STATE"
-    [[ "$ON $TEMP $MODE $FAN $SLEEP" =~ ^[01]\ (1[7-9]|2[0-9]|30)\ [0-4]\ [0-3]\ [01]$ ]] || { ON=0; TEMP=24; MODE=0; FAN=0; SLEEP=0; }
-  fi
+  CODES=(); SENDS=(); SAY=(); AGAIN=(); NOW=$1
+  while IFS=$'\t' read -r n kind name k c; do
+    [ "$n" = "$1" ] || [ "$kind" = "$1" ] || continue
+    KIND=$kind; NAME=${TITLES[$1]:-$name}
+    if [ "$kind" = AIR ] && midea "$c" && [ "${M[0]}" = 161 ]; then
+      case $k in WARMER|COLDER|MODE|FAN|SLEEP|POWER) c=state;; *) continue;; esac
+    fi
+    case $'\n'${CODES[$k]}$'\n' in *$'\n'"$c"$'\n'*) ;; *) CODES[$k]+=${CODES[$k]:+$'\n'}$c;; esac
+  done <<< "$ALL"
+  mkdir -p "${LAST%/*}" 2>/dev/null && printf '%s\n' "$([ -n "${TITLES[$1]}" ] && echo "$1" || echo "$NAME")" > "$LAST"
+  case ${CODES[WARMER]} in *state*) KIND=MIDEA; CODES[OFF]=${CODES[POWER]}
+    read -r ON TEMP MODE FAN SLEEP _ 2>/dev/null < "$LAST.air"
+    [[ "$ON $TEMP $MODE $FAN $SLEEP" =~ ^[01]\ (1[7-9]|2[0-9]|30)\ [0-4]\ [0-3]\ [01]$ ]] || { ON=0; TEMP=24; MODE=0; FAN=0; SLEEP=0; };;
+  esac
   IFS='|' read -ra all <<< "${!KIND}"
   for line in "${all[@]}"; do
     read -r n k name <<< "$line"
@@ -89,7 +97,8 @@ use() {
 }
 
 # An air conditioner of Midea is told its whole state every time: a recorded "warmer" is always the same degrees, and a
-# recorded "on / off" only turns it off. So the state is kept here, as it is in the remote of the air conditioner.
+# recorded "on / off" only turns it off. So the state is kept here, as it is in the remote of the air conditioner. "On" and
+# "off" are two keys: in another room the phone cannot know which of them is needed.
 # A message is six bytes from the highest bit, then the same inverted: A1; on 80, sleep 40, fan 18, mode 07; 40 and the
 # degrees above 17; FF FF; the sum. A2 is for the keys that only switch something over.
 # midea CODE — takes a recorded signal apart into M; fails when it is not of this kind.
@@ -109,18 +118,15 @@ midea_sum() {
 }
 midea_key() {
   case $1 in
-    SWING|LIGHT) midea "${CODES[$1]}"; return;;
-    POWER) ON=$((1-ON));;
-    *) # The first of them after "off" turns it on as it was; what it is set to is on the screen.
-      if [ "$ON" = 0 ]; then ON=1; else case $1 in
+    OFF) ON=0;;
+    *) ON=1; case $1 in
         WARMER) [ "$TEMP" = 30 ] || TEMP=$((TEMP+1));; COLDER) [ "$TEMP" = 17 ] || TEMP=$((TEMP-1));;
         MODE) MODE=$(( (MODE+1)%5 ));; SLEEP) SLEEP=$((1-SLEEP));;
         FAN) FAN=$(( (FAN+1)%4 ));;
-      esac; fi;;
+      esac;;
   esac
   case $MODE in 1|2) FAN=0;; esac   # drying and auto choose the speed themselves
-  M=(161 $(( ON<<7 | SLEEP<<6 | FAN<<3 | MODE )) $(( 64 | TEMP-17 )) 255 255 0); M[5]=$(midea_sum)
-  echo "$ON $TEMP $MODE $FAN $SLEEP" > "$AIR_STATE"
+  echo "$ON $TEMP $MODE $FAN $SLEEP" > "$LAST.air"
 }
 midea_wave() {
   local i j b turn
@@ -143,6 +149,7 @@ signal() {
   local kind a b bits data i left
   read -r kind a b <<< "$1"
   case $kind in
+    state) M=(161 $(( ON<<7 | SLEEP<<6 | FAN<<3 | MODE )) $(( 64 | TEMP-17 )) 255 255 0); M[5]=$(midea_sum); midea_wave;;
     raw) HZ=$a; read -ra WAVE <<< "$b";;
     sony*) HZ=40000; WAVE=(); bits=${kind#sony}; data=$(( 16#$b & 127 | 16#$a << 7 ))
       for i in 1 2 3; do
@@ -157,12 +164,15 @@ signal() {
 }
 # send KEY — KEY of the phone.
 send() {
-  local c=${SENDS[$1]:+${CODES[${SENDS[$1]}]}}
-  [ -n "$c" ] || { say "$NONE"; return; }
-  if [ "$KIND" = MIDEA ]; then midea_key "${SENDS[$1]}"; midea_wave; else signal "$c"; fi
-  case $(root -c "$SYS/service call consumer_ir 2 s16 com.termux i32 $HZ i32 ${#WAVE[@]} $(printf 'i32 %s ' "${WAVE[@]}")") in
-    *'Parcel(00000000 '*) if [ "$KIND" = MIDEA ] && [ "${M[0]}" = 161 ]; then say "$(midea_says)"; else say "${SAY[$1]}"; fi;; *) say "$FAILED";;
-  esac
+  local c codes=${SENDS[$1]:+${CODES[${SENDS[$1]}]}} calls='' n=0 state=''
+  [ -n "$codes" ] || { say "$NONE"; return; }
+  [[ $codes != *state* ]] || { state=1; midea_key "${SENDS[$1]}"; }
+  while IFS= read -r c; do
+    signal "$c"; n=$((n+1))
+    calls+="$SYS/service call consumer_ir 2 s16 com.termux i32 $HZ i32 ${#WAVE[@]} $(printf 'i32 %s ' "${WAVE[@]}"); "
+  done <<< "$codes"
+  if [ "$(root -c "$calls" | grep -c 'Parcel(00000000 ')" != $n ]; then say "$FAILED"
+  elif [ -n "$state" ]; then say "$(midea_says)"; else say "${SAY[$1]}"; fi
 }
 say() { printf '\033[%d;1H\033[K  %s' "$ROW" "$1"; }
 
@@ -176,34 +186,19 @@ draw() {
     if [ -z "$left" ]; then printf '  '; cell "$k" "${SAY[$k]}"; left=1; else printf '%s  %s\n' "$k" "${SAY[$k]}"; left=''; ROW=$((ROW+1)); fi
   done
   [ -z "$left" ] || { printf '\n'; ROW=$((ROW+1)); }
-  printf '\n'; [ ${#NUMBERS[@]} -lt 2 ] || { printf '  7  %s\n' "$OTHER"; ROW=$((ROW+1)); }
+  printf '\n'; [ ${#ROWS[@]} -lt 2 ] || { printf '  7  %s\n' "$OTHER"; ROW=$((ROW+1)); }
   printf '  0  %s\n' "$EXIT"; ROW=$((ROW+3))
   [ "$KIND" != MIDEA ] || say "$(midea_says)"
 }
-# The list of remotes, on the same keys. Two televisions or more are one line of it, and so are air conditioners.
-# open_list [KIND] — the whole list, or what is behind that line. The remote in use is under the cursor.
-open_list() {
-  local i row name
-  LIST=1; ONLY=$1; ROWS=(); LABELS=(); at=0
-  for i in "${!NUMBERS[@]}"; do
-    row=${NUMBERS[i]}; name=${NAMES[i]}
-    if [ -n "$ONLY" ]; then [ "${KINDS[i]}" = "$ONLY" ] || continue
-    elif [ -n "${TITLES[${KINDS[i]}]}" ] && [ "$(grep -cx "${KINDS[i]}" <<< "$(printf '%s\n' "${KINDS[@]}")")" -gt 1 ]; then
-      row=${KINDS[i]}; name=${TITLES[$row]}
-    fi
-    [[ " ${ROWS[*]} " == *" $row "* ]] || { ROWS+=("$row"); LABELS+=("$name"); }
-    [ "${NUMBERS[i]}" != "$NOW" ] || for at in "${!ROWS[@]}"; do [ "${ROWS[at]}" != "$row" ] || break; done
-  done
-  draw_list
-}
+# The list of remotes, on the same keys. The one in use is under the cursor.
+open_list() { LIST=1; for at in "${!ROWS[@]}"; do [ "${ROWS[at]}" != "$NOW" ] || break; done; [ -n "$NOW" ] || at=0; draw_list; }
 draw_list() {
   local i
-  clear; printf '\033[?25l\n  %s\n\n' "${TITLES[${ONLY:-none}]:-$CHOOSE}"
+  clear; printf '\033[?25l\n  %s\n\n' "$CHOOSE"
   for i in "${!ROWS[@]}"; do
     if [ "$i" = "$at" ]; then printf '  \033[7m %s  %s \033[0m\n' $((i+1)) "${LABELS[i]}"; else printf '   %s  %s\n' $((i+1)) "${LABELS[i]}"; fi
   done
   printf '\n   0  %s\n' "$EXIT"
-  [ -z "$ONLY" ] || printf '\n  %s\n' "$ALL_OF_THEM"
 }
 redraw() { if [ -n "$LIST" ]; then draw_list; else draw; fi; }
 
@@ -236,19 +231,21 @@ root -c "$SYS/cat '$APP' > '$TMP/list'"; ALL=$(remotes < "$TMP/list")
 [[ $(root -c "$SYS/cmd package list packages $MAC_APP") != *"package:$MAC_APP"* ]] || ALL+=${ALL:+$'\n'}$'mac\tMAC\tMac\t-\t-'
 [ -n "$ALL" ] || stop "$NO_REMOTES"
 declare -A CODES SENDS SAY AGAIN; declare -A TITLES=([TV]=$TVS [AIR]=$AIRS)
-mapfile -t NUMBERS < <(cut -f1 <<< "$ALL" | uniq)
-mapfile -t KINDS < <(cut -f1,2 <<< "$ALL" | uniq | cut -f2)
-mapfile -t NAMES < <(cut -f1,3 <<< "$ALL" | uniq | cut -f2)
+# A line of the list: a number of a remote, or a kind that two of them or more have.
+ROWS=(); LABELS=(); row=''; last=$(cat "$LAST" 2>/dev/null); REMOTES=$(cut -f1-3 <<< "$ALL" | uniq)
+while IFS=$'\t' read -r n kind name; do
+  [ -z "${TITLES[$kind]}" ] || [ "$(cut -f2 <<< "$REMOTES" | grep -cx "$kind")" -lt 2 ] || { [ "$name" != "$last" ] || last=$kind; n=$kind; name=${TITLES[$kind]}; }
+  [[ " ${ROWS[*]} " == *" $n "* ]] || { ROWS+=("$n"); LABELS+=("$name"); }
+  case $last in "$kind"|"$name") [ "$n" = mac ] || row=$n;; esac
+done <<< "$REMOTES"
 [ -n "$CPUSET" ] || CPUSET=/proc/$(root -c "$SYS/pidof com.termux")/cpuset
 mkfifo "$TMP/keys"; exec 9<> "$TMP/keys"
 KEYS=$(root -c "n=\$($SYS/grep -l mtk-kpd $INPUT/event*/device/name) && n=\${n%/device/name} &&
   { $SYS/getevent -ql /dev/input/\${n##*/} > '$TMP/keys' 2>/dev/null & echo \$!; }") || stop "$NO_KEYS"
 
 # The remote used last; the first time, the list.
-at=0; LIST=1; last=$(cat "$LAST" 2>/dev/null)
-for i in "${!NUMBERS[@]}"; do [ "${NAMES[i]}" != "$last" ] || { at=$i; LIST=''; }; done
-[ ${#NUMBERS[@]} -gt 1 ] || [ "${NUMBERS[0]}" = mac ] || LIST=''
-if [ -n "$LIST" ]; then open_list; else use "${NUMBERS[at]}"; draw; fi
+at=0; LIST=''; [ ${#ROWS[@]} -gt 1 ] || [ "${ROWS[0]}" = mac ] || row=${ROWS[0]}
+if [ -n "$row" ]; then use "$row"; draw; else open_list; fi
 size=$(stty size); full=${size% *}; HELD=''; wait=0.5; since=0
 while :; do
   # A key held down is sent again and again, the first time after a longer wait.
@@ -269,19 +266,14 @@ while :; do
   if [ -n "$LIST" ]; then
     case $K in
       UP) at=$(( (at+${#ROWS[@]}-1)%${#ROWS[@]} )); draw_list; continue;; DOWN) at=$(( (at+1)%${#ROWS[@]} )); draw_list; continue;;
-      OK) ;; BACK) if [ -n "$ONLY" ]; then i=$ONLY; open_list; for at in "${!ROWS[@]}"; do [ "${ROWS[at]}" != "$i" ] || break; done; draw_list
-        elif [ -n "$NOW" ]; then LIST=''; draw; fi; continue;;
+      OK) ;; BACK) [ -z "$NOW" ] || { LIST=''; draw; }; continue;;
       [1-9]) [ "$K" -le ${#ROWS[@]} ] || continue; at=$((K-1));; *) continue;;
     esac
-    case ${ROWS[at]} in
-      mac) root -c "$SYS/am start -n $MAC_APP/.Remote" >/dev/null; draw_list;;
-      TV|AIR) open_list "${ROWS[at]}";;
-      *) LIST=''; use "${ROWS[at]}"; draw;;
-    esac
+    if [ "${ROWS[at]}" = mac ]; then root -c "$SYS/am start -n $MAC_APP/.Remote" >/dev/null; draw_list; else LIST=''; use "${ROWS[at]}"; draw; fi
     continue
   fi
   case $K in
-    7) [ ${#NUMBERS[@]} -lt 2 ] || open_list; continue;;
+    7) [ ${#ROWS[@]} -lt 2 ] || open_list; continue;;
     UP|DOWN|LEFT|RIGHT|OK|BACK|'*'|'#'|[1-9]) ;; *) continue;;
   esac
   [ -z "${AGAIN[$K]}" ] || { [ "$HELD" = "$K" ] || since=$SECONDS; HELD=$K; }

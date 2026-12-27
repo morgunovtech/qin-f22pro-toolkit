@@ -294,33 +294,40 @@ decode() { awk '{gsub(/ i32/, ""); if ($1" "$2" "$3 != "call consumer_ir 2" || N
 remote() { : > "$W/sent"; stub su 'shift; exec sh -c "$1"'
   PRESS="$1 0" SENT=$W/sent CPUSET_FILE=$W/cpuset QIN_ROOT='' QIN_SYS=$S QIN_SCREEN=/dev/null QIN_INPUT=$W/input QIN_CPUSET=$W/cpuset \
     QIN_IR_APP=${2:-$W/remotes.json} QIN_IR_LAST=$W/home/remote QT_LANG=${3:-en} bash scripts/qin-remote < /dev/null > "$W/screen" 2>&1; decode "$W/sent"; }
-is "remote: the first time a list, by a digit" "$(remote '1 1 UP DOWN LEFT RIGHT OK SELECT BACK NUMERIC_POUND NUMERIC_STAR 1 3')" "00FD0001 00FD0002 00FD0003 00FD0004 00FD0005 00FD0005 00FD0006 00FD0009 00FD000A 00FD0007 00FD0008 "
-is "remote: in the list only what it can use" "$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | sed -n 's/^ *\([1-9]\)  \(TCL\|LG\|Air\|Sony\|Midea\|Mac\|TVs\|Air conditioners\|One key\|Another protocol\|Long\) *$/\1 \2/p' | sort -u | tr '\n' ',')" "1 TCL,1 TVs,2 Air conditioners,2 LG,3 Sony,"
+# one FILTER — the same list with only these remotes in it
+one() { jq "map(select(.name | test(\"$1\")))" "$W/remotes.json" > "$W/one.json"; }
+text() { sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen"; }
+is "remote: the first time a list, by a digit; a key goes to every TV" "$(remote '1 UP DOWN LEFT RIGHT OK SELECT BACK NUMERIC_POUND NUMERIC_STAR 1 3')" "00FD0001 20DF0001 00FD0002 20DF0002 00FD0003 20DF0003 00FD0004 20DF0004 00FD0005 20DF0005 00FD0005 20DF0005 00FD0006 20DF0006 00FD0009 20DF0009 00FD000A 20DF000A 00FD0007 20DF0007 00FD0008 20DF0008 "
+is "remote: the TVs are one line, and so are the air conditioners" "$(text | sed -n 's/^ *\([1-9]\)  \(TCL\|LG\|Air\|Sony\|Midea\|Mac\|TV\|Air conditioner\|One key\|Another protocol\|Long\) *$/\1 \2/p' | sort -u | tr '\n' ',')" "1 TV,2 Air conditioner,3 Sony,"
 is "remote: the keypad is found by its name" "$(tail -1 "$W/sent.device")" "-ql /dev/input/event3"
-is "remote: another one by arrows and OK, and 2 is Home of an LG" "$(remote '7 SELECT DOWN SELECT UP 2')" "20DF0001 20DF3EC1 "
-is "remote: the last one is remembered" "$(cat "$W/home/remote") $(remote UP)" "LG 20DF0001 "
-is "remote: Back leaves the list as it was" "$(remote '7 DOWN BACK UP')" "20DF0001 "
-is "remote: Back in a part of the list goes to the whole one" "$(remote '7 2 BACK BACK UP')$(remote '7 2 BACK UP SELECT SELECT DOWN')" "20DF0001 20DF0002 "
-is "remote: two of a kind are one line" "$(remote '7 2')$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | tail -9 | grep -E '^ +[1-9]  |remotes' | sed 's/^ *//; s/ *$//' | tr '\n' ',')" "1  Air,2  Midea,Back: all remotes,"
-is "remote: a receiver, arrows are its volume" "$(remote '7 3 1 UP DOWN 2 6 4')" "sony15:30:15:x3:45000 sony15:30:12:x3:45000 sony15:30:13:x3:45000 sony15:30:6A:x3:45000 sony15:30:7C:x3:45000 sony20:510:16:x3:45000 "
-is "remote: an air conditioner, recorded signals" "$(remote '7 2 1 UP DOWN 3')" "38000,3,4500,4200,600 38000,3,4500,4200,700 80FF708F "
-is "remote: a held arrow does not run the temperature away" "$(remote '+UP')" "38000,3,4500,4200,600 "
-is "remote: a key it does not have is not in the help, and says so" "$(remote 5)$(has '5  sleep' < "$W/screen")$(has 'has no such key' < "$W/screen")" 01
-is "remote: nothing is sent for another app" "$(remote '7 1 1 -UP DOWN')" "00FD0002 "
-is "remote: a key held down repeats, and stops" "$(remote '+DOWN UP' | awk '{print (NF > 3 && NF < 25), $1, $NF}')" "1 00FD0002 00FD0001"
-is "remote: a power key held down is sent once" "$(remote '+1')" "00FD0007 "
-is "remote: Russian names stand in columns" "$(remote '' '' ru)$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | grep -c '^  \*  тише         #  громче$')" 1
+is "remote: a key that only one of them has" "$(remote 2)" "20DF3EC1 "
+is "remote: the last one is remembered" "$(cat "$W/home/remote") $(remote UP)" "TV 00FD0001 20DF0001 "
+is "remote: another one by arrows and OK, a receiver, arrows are its volume" "$(remote '7 UP SELECT 1 UP DOWN 2 6 4')" "sony15:30:15:x3:45000 sony15:30:12:x3:45000 sony15:30:13:x3:45000 sony15:30:6A:x3:45000 sony15:30:7C:x3:45000 sony20:510:16:x3:45000 "
+is "remote: Back leaves the list as it was" "$(cat "$W/home/remote") $(remote '7 DOWN BACK UP')" "Sony sony15:30:12:x3:45000 "
+is "remote: nothing is sent for another app" "$(remote '7 1 -UP DOWN')" "00FD0002 20DF0002 "
+is "remote: a key held down repeats, and stops" "$(remote '+DOWN UP' | awk '{print (NF > 6 && NF < 50), $1, $2, $(NF-1), $NF}')" "1 00FD0002 20DF0002 00FD0001 20DF0001"
+is "remote: a power key held down is sent once" "$(remote '+1')" "00FD0007 20DF0007 "
+is "remote: Russian names stand in columns" "$(remote '' '' ru)$(text | grep -c '^  \*  тише         #  громче$')" 1
+# --- only one of a kind: it is under its own name
+one '^(LG|Air)$'
+is "remote: one air conditioner, recorded signals" "$(remote '7 2 UP DOWN 3' "$W/one.json")$(text | has '^  *Air *$')" "38000,3,4500,4200,600 38000,3,4500,4200,700 80FF708F 1"
+is "remote: a held arrow does not run the temperature away" "$(remote '+UP' "$W/one.json")" "38000,3,4500,4200,600 "
+is "remote: a key it does not have is not in the help, and says so" "$(remote 5 "$W/one.json")$(has '5  sleep' < "$W/screen")$(has 'has no such key' < "$W/screen")" 01
+is "remote: one TV" "$(remote '7 1 UP' "$W/one.json")" "20DF0001 "
+is "remote: known by its name, found in the common line later" "$(cat "$W/home/remote") $(remote UP)" "LG 00FD0001 20DF0001 "
 # --- an air conditioner of Midea: every message is the whole state, and the state is ours
-is "remote: Midea, on, warmer, colder, mode, fan" "$(remote '7 2 2 1 UP UP DOWN 3 OK')" "midea:A18047FFFF59 midea:A18048FFFF56 midea:A18049FFFF57 midea:A18048FFFF56 midea:A18848FFFF5A midea:A18148FFFF57 "
-is "remote: Midea remembers its state and shows it" "$(remote '' ; sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | has '25°, dry, auto')" 1
-is "remote: Midea, a key that only switches over goes as recorded" "$(remote 4)" "midea:A201FFFFFF7C "
-is "remote: Midea, off, and any key turns it on as it was" "$(remote '1 UP UP')" "midea:A10148FFFFD7 midea:A18148FFFF57 midea:A18149FFFF56 "
-echo garbage > "$W/home/remote.air.Midea"
-is "remote: Midea, a spoilt state file" "$(remote 1)" "midea:A18047FFFF59 "
+one '^(LG|Midea)$'
+is "remote: Midea, on, warmer, colder, fan, mode" "$(remote '7 2 1 UP UP DOWN 3 OK' "$W/one.json")" "midea:A18047FFFF59 midea:A18048FFFF56 midea:A18049FFFF57 midea:A18048FFFF56 midea:A18848FFFF5A midea:A18148FFFF57 "
+is "remote: Midea remembers its state and shows it" "$(remote '' "$W/one.json"; text | has '25°, dry, auto')" 1
+is "remote: Midea, a key that only switches over" "$(remote 4 "$W/one.json" | cut -d, -f1-4)" "38000,199,4500,4300"
+is "remote: Midea, on again is on, off again is off" "$(remote '1 9 9 1' "$W/one.json")" "midea:A18148FFFF57 midea:A10148FFFFD7 midea:A10148FFFFD7 midea:A18148FFFF57 "
+echo garbage > "$W/home/remote.air"
+is "remote: Midea, a spoilt state file" "$(remote 1 "$W/one.json")" "midea:A18047FFFF59 "
+is "remote: air conditioners of two makes, a key goes to both" "$(remote '7 2 UP 3 9')" "38000,3,4500,4200,600 midea:A18048FFFF56 80FF708F midea:A18848FFFF5A midea:A10848FFFFDA "
 # --- the Mac is a line of the same list, when its app is there
 # shellcheck disable=SC2016
 for x in cmd am; do printf '#!%s\necho "$*" >> "$SENT.%s"; [ %s = am ] || echo package:tech.morgunov.qinmac\n' "$(type -P bash)" $x $x > "$S/$x"; chmod +x "$S/$x"; done
-is "remote: the Mac is opened from the list, which stays" "$(remote '7 4')$(cat "$W/sent.am")$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | has '4  Mac')" "start -n tech.morgunov.qinmac/.Remote2"
+is "remote: the Mac is opened from the list, which stays" "$(remote '7 4')$(cat "$W/sent.am")$(text | has '4  Mac')" "start -n tech.morgunov.qinmac/.Remote2"
 rm "$S/cmd" "$S/am"
 echo '[]' > "$W/none.json"
 is "remote: none in the app" "$(remote UP "$W/none.json")$(has 'No remote yet' < "$W/screen")" 1
