@@ -1,8 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # qin-start — the first screen of the phone: games, tools, plain Android or the command line, by one key.
 # qin-host.sh puts it into Termux, calls it from ~/.bashrc and opens Termux after a reboot.
-# Games are there when `games` is installed (ultimate-java-gaming-machine), tools when `qt` is and the remote when
-# `qin-remote` is (qin-f22pro-toolkit).
+# Games are there when `games` is installed (ultimate-java-gaming-machine), tools when `qt` is, the remote when
+# `qin-remote` is and the USB stick when `qin-usb` is (qin-f22pro-toolkit).
 # Ends with 0 when Termux has done its part and may close, with 3 for the command line.
 # shellcheck source=scripts/qin-root.sh
 . "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SCREEN, SYS, root
@@ -14,15 +14,16 @@ if [ -z "$QT_LANG" ]; then
   [ -z "$QT_LANG" ] || export QT_LANG
 fi
 
-GAMES='Games'; TOOLS='Tools'; REMOTE='Remote'; ANDROID='Plain Android'; SHELL_='Command line'; HINT='A digit, or arrows and OK'
+GAMES='Games'; TOOLS='Tools'; REMOTE='Remote'; STICK='USB stick'; ANDROID='Plain Android'; SHELL_='Command line'; HINT='A digit, or arrows and OK'
 case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
-GAMES='Игры'; TOOLS='Инструменты'; REMOTE='Пульт'; ANDROID='Обычный Android'; SHELL_='Командная строка'; HINT='Цифра или стрелки и OK'
+GAMES='Игры'; TOOLS='Инструменты'; REMOTE='Пульт'; STICK='Флешка'; ANDROID='Обычный Android'; SHELL_='Командная строка'; HINT='Цифра или стрелки и OK'
 export QT_LANG=ru;;
 esac
 ITEMS=(); ACTS=()
 ! command -v games >/dev/null || { ITEMS+=("$GAMES"); ACTS+=(games); }
 ! command -v qt >/dev/null || { ITEMS+=("$TOOLS"); ACTS+=(tools); }
 ! command -v qin-remote >/dev/null || { ITEMS+=("$REMOTE"); ACTS+=(remote); }
+! command -v qin-usb >/dev/null || { ITEMS+=("$STICK"); ACTS+=(stick); }
 ITEMS+=("$ANDROID" "$SHELL_"); ACTS+=(android shell)
 
 # On its side Termux loses the keys, so the screen stays upright while this is open (qin-screen.sh says how).
@@ -67,6 +68,7 @@ choose() {
       3|[defDEF]|д|е|ж|з|Д|Е|Ж|З) n=2;;
       4|[ghiGHI]|и|й|к|л|И|Й|К|Л) n=3;;
       5|[jklJKL]|м|н|о|п|М|Н|О|П) n=4;;
+      6|[mnoMNO]|р|с|т|у|Р|С|Т|У) n=5;;
     esac
     [ -z "$n" ] || [ "$n" -ge ${#ITEMS[@]} ] || { at=$n; return 0; }
   done
@@ -83,10 +85,10 @@ while :; do
     games) QIN_START=1 games
       case $? in 10) exit 0;; 11) leave;; esac   # 10: a game is on the screen; 11: nobody pressed anything
       draw;;
-    tools|remote) # T9 sends the letter once more when its time for another press is over; the next one must not take it for an answer.
+    tools|remote|stick) # T9 sends the letter once more when its time for another press is over; the next one must not take it for an answer.
       while IFS= read -rsn1 -t 0.9 _; do :; done
       root "$SCREEN" no-keyboard >/dev/null; clear; printf '\033[?25h'
-      if [ "${ACTS[at]}" = tools ]; then qt; else qin-remote; fi; clear; draw;;
+      case ${ACTS[at]} in tools) qt;; remote) qin-remote;; stick) qin-usb;; esac; clear; draw;;
     android) home; exit 0;;
     shell) clear; exit 3;;
   esac

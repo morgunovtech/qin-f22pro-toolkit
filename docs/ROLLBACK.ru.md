@@ -5,7 +5,7 @@
 
 ## Одной командой
 
-`./uninstall.sh` убирает `qt`, `qin-remote`, приложение «Mac», стартовый экран и его скрипт из `/data/adb` и возвращает
+`./uninstall.sh` убирает `qt`, `qin-remote`, `qin-usb`, приложение «Mac», стартовый экран и его скрипт из `/data/adb` и возвращает
 настройки Termux, поворот экрана и Private DNS, какими они были до первой установки.
 Если стоит и проект игр, стартовый экран остаётся ему. Остальные приложения и
 пакеты Termux остаются; команда назовёт те, что поставил установщик.
@@ -56,14 +56,20 @@ scripts/qin.sh restore-launcher --apply
 (База лаунчера уникальна для устройства/владельца и **не** входит в репозиторий —
 сохраните свою до смены раскладки.)
 
-## Модуль USB-флешки (необязательный, Magisk)
+## Флешка
 
-Если ставили модуль USB tools:
+`uninstall.sh` убирает с телефона строку и её скрипт, а диск оставляет, потому что на нём ваши
+файлы: до перезагрузки телефона они в папке `USB`. Скопируйте нужное и удалите диск:
 
-- Заменить/откатить: `magisk --install-module <ваш-модуль>.zip`, перезагрузка.
-- Удалить совсем:
-  `adb shell su -c 'touch /data/adb/modules/<модуль>/remove'`, перезагрузка, затем
-  `adb shell su -c 'rm -rf /data/adb/usbtools /data/adb/usbmode.parked'`.
+```sh
+adb shell su -c 'rm -r /data/adb/qin-usb'
+```
+
+Место освободится после перезагрузки телефона. Диск другого размера: скопируйте с него файлы, удалите
+его командой выше, перезагрузите телефон и снова выберите «Флешка».
+
+Обычный USB (файлы, adb) не вернулся: перезагрузите телефон. Перезагрузку этот режим не
+переживает.
 
 ## ИК-пульты и макросы
 
@@ -75,7 +81,7 @@ scripts/qin.sh restore-launcher --apply
 
 - `adb shell "su -c 'cd /data/adb && rm -rf qin-start/state/open && sh qin-start/qin-screen.sh as-was && rm -r service.d/qin-start-boot.sh qin-start'"`:
   экран поворачивается как раньше, и Termux больше не открывается после перезагрузки. Сначала закройте Termux.
-- В Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-root.sh ~/.hushlogin` (последнее
+- В Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-usb $PREFIX/bin/qin-root.sh ~/.hushlogin` (последнее
   возвращает приветствие Termux; оставьте, если файл был ваш) и удалите из `~/.bashrc`
   строку, которая кончается на `# qin-start`.
 - В `~/.termux/termux.properties` удалите `hide-soft-keyboard-on-startup = true`,

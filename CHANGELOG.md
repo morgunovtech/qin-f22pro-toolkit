@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.5.0] — 2026-12-27
+
+### Added
+- *USB stick* on the start screen (`qin-usb`): the phone is a disk that a computer reads and
+  writes, without a driver. The files are in the folder `USB` on the phone. The disk has one side at a
+  time, and the screen says which; ejected on the computer, or with the cable out, it comes back to the phone by itself,
+  is checked, and the usual USB returns. Needs root.
+- *Boot image* there: an `.iso` or `.img` from the folder `ISO`, read-only, to start a computer from.
+
+### Changed
+- `QIN_SHARED` is 5: the start screen has one more line.
+
+### Removed
+- The notes about a separate Magisk module for USB mass storage: the line above does its work.
+
 ## [2.4.0] — 2026-12-27
 
 ### Added

@@ -5,7 +5,7 @@ infrared transmitter) into a pocket **diagnostics multitool** — offline-capabl
 free and open-source apps, one command to install. IR remotes for your TVs and
 ACs, network/DNS/HTTP diagnostics from a one-key Termux menu, Wi-Fi and BLE
 scanning, GPS, OBD-II car diagnostics, QR scanning, Markdown notes, and a USB
-mass-storage mode.
+stick that any computer can write to.
 
 Java games for the same phone are a project of their own:
 [ultimate-java-gaming-machine](https://github.com/morgunovtech/ultimate-java-gaming-machine). Each works
@@ -28,7 +28,7 @@ Qin F22 Pro: MediaTek MT6768 (Helio G85), Android 12 (SDK 31), ~3.7 GB RAM,
 640×960 screen, D-pad + T9 keypad, **`/dev/irtx` IR transmitter**, USB host &
 accessory, Bluetooth LE, GPS, camera with flash. No NFC, no IR receiver. The
 bootloader is unlockable and the device runs Magisk, which is what makes the
-optional USB-mass-storage module possible.
+USB stick possible.
 
 The home screen is laid out so any tool is **2–3 key presses** away: navigate
 with the D-pad, launch with OK.
@@ -46,6 +46,7 @@ scripts/
   qin-screen.sh     keeps the screen upright while a menu is open
   qin-start-boot.sh opens Termux after a reboot, for the start screen
   qin-remote        TVs, receivers, air conditioners and a Mac by the phone's own keys
+  qin-usb           the screen of the USB stick; qin-usb.sh does the work, as root
   qt                Qin quick tools — a Termux menu for arrows and OK (no root, every net call times out)
 config/
   apps.tsv          what the installer downloads: version, address, SHA-256
@@ -97,7 +98,7 @@ stay, because their data would go too; only our own *Mac*, which keeps none, is 
 | all the apps, `qt`, Private DNS | Termux opening by itself after a reboot |
 | the start screen when you open Termux | keeping the screen upright in it: on its side the keys may not reach it |
 | IR remotes on the touch screen, in IR Blaster | IR remotes on the phone's own keys |
-| | `backup` of IR remotes and the home screen, USB mass storage |
+| | `backup` of IR remotes and the home screen, the USB stick |
 
 Tested on one phone, which has root. The installer has not been run on a phone
 without it, nor on a second one.
@@ -116,7 +117,7 @@ without it, nor on a second one.
 | **Wi-Fi around me** | WiFiAnalyzer — channels, signal, congestion. |
 | **QR / barcodes** | Binary Eye — offline, also generates codes. Does not auto-open links. |
 | **Notes** | Markor — plain `.md` files, offline. |
-| **USB stick for a computer** | Magisk → USB tools module → pick `docs` (read-only share) / `drive` (an image) / `off`. Optional, needs root. |
+| **USB stick for a computer** | Start screen → *USB stick* → connect the cable. The computer reads and writes; eject it there, and the files are on the phone in the folder `USB`. Needs root. |
 | **Serial port (your boards)** | USB-UART adapter via OTG → Simple USB Terminal → pick device, set baud. 3.3/5 V TTL on your own hardware only. |
 | **Find My / AirTag tracking** | AirGuard — scans for Apple Find My tags and warns if a stranger's tag follows you. |
 | **BLE devices** | BLE Radar — nearby Bluetooth LE devices, signal, vendor. Your own devices only. |
@@ -144,8 +145,9 @@ itself, one key for each line:
 1. **Games** — if [the games project](https://github.com/morgunovtech/ultimate-java-gaming-machine) is installed.
 2. **Tools**: `qt`.
 3. **Remote**: TVs, receivers and air conditioners by the phone's keys.
-4. **Plain Android**: the usual home screen.
-5. **Command line**: Termux as it was.
+4. **USB stick**: a disk for any computer.
+5. **Plain Android**: the usual home screen.
+6. **Command line**: Termux as it was.
 
 What is not installed is not in the list, and the digits move up. A digit is
 enough, or arrows and OK. The same screen comes up whenever you open Termux. The
@@ -173,6 +175,24 @@ make them larger still. Made smaller, they are 32 again after a restart of a pho
 root; without root, after another run of the installer, or pinch them back. The Back key
 leads one step back in a menu; for that it is Escape in Termux.
 
+**USB stick** (`qin-usb`, needs root). The first time it asks for a size, and the disk takes
+that space from the phone at once. After that, choosing the line gives the disk to the
+computer: connect the cable, and it is an ordinary USB stick, FAT32, for reading and writing.
+Nothing is installed on the computer, and it sees neither the phone's other files nor adb.
+Done, eject it there: the phone checks the disk, puts its usual USB back and shows the files in
+the folder `USB` of its storage. To give the disk away again, choose the line again.
+
+- The disk has one side at a time, and the screen says which: while the computer has it, the
+  folder on the phone is empty and takes no files.
+- It also comes back when the cable is out, when you switch it off on the phone, after a
+  restart, and after five minutes in which no computer came. Eject first, as with any stick:
+  otherwise a file that was still being written may be lost.
+- One file is at most 4 GB: that is FAT32, which Windows, macOS, Linux and most TVs read.
+- A computer that forbids USB sticks forbids this one too.
+- An `.iso` or `.img` in the folder `ISO` of the phone's storage adds the line *Boot image*:
+  the computer gets it read-only, to start or install a system from. An `.iso` that cannot start from a
+  disk is shown as a CD; macOS does not read that one.
+
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux. Everything in it is done with
 the phone's keys: arrows and OK, or the digit of a line; Back leads one step back and
 stops a check that takes too long; long text is read with the arrows. Only names and
@@ -194,7 +214,7 @@ echo 'export QT_LANG=ru' >> ~/.bashrc   # every run; QT_LANG=en forces English
 
 Every change the setup makes is reversible and documented in
 **[docs/ROLLBACK.md](docs/ROLLBACK.md)**: what `uninstall.sh` does, and by hand the
-apps, the home-screen layout and the optional USB module.
+apps, the home-screen layout and the USB stick.
 
 ## What is intentionally *not* here, and why
 

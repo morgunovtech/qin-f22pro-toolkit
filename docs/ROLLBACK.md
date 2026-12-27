@@ -5,7 +5,7 @@ computer with the phone connected (USB debugging on).
 
 ## One command
 
-`./uninstall.sh` removes `qt`, `qin-remote`, the app *Mac*, the start screen and its script in `/data/adb`, and
+`./uninstall.sh` removes `qt`, `qin-remote`, `qin-usb`, the app *Mac*, the start screen and its script in `/data/adb`, and
 puts back the settings of Termux, the rotation and Private DNS as they were before the
 first install. If the games project is installed too, the start screen stays with it.
 The other apps and the Termux packages stay; the command names those the installer added.
@@ -56,14 +56,20 @@ The script stops the launcher, writes the file, and fixes owner and SELinux
 label. (The launcher database is device-/owner-specific and is **not** shipped
 in this repo — export your own before changing the layout.)
 
-## USB mass-storage module (optional, Magisk)
+## USB stick
 
-If you installed the USB-tools module:
+`uninstall.sh` takes the line and its script off the phone and leaves the disk, because your files
+are on it: until the phone restarts they are in the folder `USB`. Copy what you need, then
+delete the disk:
 
-- Downgrade/replace: `magisk --install-module <your-module>.zip`, then reboot.
-- Remove completely:
-  `adb shell su -c 'touch /data/adb/modules/<module>/remove'`, reboot, then
-  `adb shell su -c 'rm -rf /data/adb/usbtools /data/adb/usbmode.parked'`.
+```sh
+adb shell su -c 'rm -r /data/adb/qin-usb'
+```
+
+The space is free after a restart of the phone. A disk of another size: copy the files off it, delete it with
+the line above, restart the phone and choose *USB stick* again.
+
+The usual USB (files, adb) does not come back: restart the phone. The mode does not outlive a restart.
 
 ## IR remotes and macros
 
@@ -75,7 +81,7 @@ uninstall IR Blaster. IR code sources are in [IR.md](IR.md).
 
 - `adb shell "su -c 'cd /data/adb && rm -rf qin-start/state/open && sh qin-start/qin-screen.sh as-was && rm -r service.d/qin-start-boot.sh qin-start'"`:
   the screen turns as before, and Termux no longer opens after a reboot. Close Termux first.
-- In Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
+- In Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-usb $PREFIX/bin/qin-root.sh ~/.hushlogin` (the last one
   brings back Termux's greeting; keep it if it was yours), and delete the line that ends
   with `# qin-start` from `~/.bashrc`.
 - In `~/.termux/termux.properties` delete `hide-soft-keyboard-on-startup = true`,

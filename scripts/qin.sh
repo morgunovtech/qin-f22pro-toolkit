@@ -35,6 +35,7 @@ install() {
       start qt install; termux_root
       # It sends through root, by the file qin-root.sh that comes with the start screen.
       [ $ROOTED = 0 ] || { put scripts/qin-remote qin-remote && ok "remote on the phone's keys: the command qin-remote"; }
+      [ $ROOTED = 0 ] || usb_on
     fi
     if [ $WANT_DNS = 1 ]; then dns_on; fi
   fi
@@ -76,13 +77,41 @@ dns_back() {
   adb shell rm -f $DNS_WAS </dev/null
 }
 
+# usb_on — the USB stick. Its root part also runs at boot: then it shows the disk in the folder USB. The disk itself is made on the phone.
+usb_on() {
+  to_boot scripts/qin-usb.sh || { bad "USB stick: $got"; return 1; }
+  put scripts/qin-usb qin-usb && ok "USB stick: the command qin-usb"
+}
+
+# usb_off — the disk may be full of the owner's files, so it stays, and a line says where it is.
+usb_off() {
+  [ $ROOTED = 1 ] || return 0
+  got=$(root <<'EOF'
+F=/data/adb/service.d/qin-usb.sh; D=/data/adb/qin-usb; M=/proc/mounts
+[ ! -f $F ] || sh $F off || { echo "it did not switch off"; exit 1; }
+rm -f $F; [ ! -e $F ] || exit 1
+[ ! -f $D/stick.img ] || { grep -q " /data/media/0/USB " $M && echo disk || echo away; exit; }
+rm -rf $D; echo gone
+EOF
+)
+  case $(printf '%s\n' "$got" | tail -1) in
+    gone) ok "the USB stick is gone";;
+    disk) ok "the USB stick is gone from the menu"
+      note "its disk stays, with your files: until the phone restarts they are in the folder USB. To delete the disk after that: adb shell su -c 'rm -r /data/adb/qin-usb'";;
+    # The phone cannot read it, or this is the second run and nobody shows it any more: nothing here may offer to delete it.
+    away) ok "the USB stick is gone from the menu"
+      note "its disk stays, and your files are only on it, not in the folder USB. To get them, run install.sh again and choose USB stick; if the phone cannot read the disk, a computer may";;
+    *) bad "the USB stick is still there: $got"; return 1;;
+  esac
+}
+
 uninstall() {
   echo "== uninstall"; find_root
   may_remove || { finish; return; }
-  dns_back
+  dns_back; usb_off
   if [ -n "$(version_of com.termux)" ]; then
     # A remote that is open now would go on sending without its file.
-    [ "$(echo "/system/bin/pkill -f $U/usr/bin/qin-remote; rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $KEEP/remote $KEEP/remote.air.*; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
+    [ "$(echo "/system/bin/pkill -f $U/usr/bin/qin-remote; rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $U/usr/bin/qin-usb $KEEP/remote $KEEP/remote.air.*; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
   fi
   [ -z "$(version_of tech.morgunov.qinmac)" ] || { adb uninstall tech.morgunov.qinmac </dev/null >/dev/null && ok "the app Mac is gone" || bad "the app Mac is still there"; }
   base_remove qt games
@@ -96,6 +125,7 @@ check() {
   echo "== Termux"
   in_termux usr/bin/qt && ok "qt installed" || bad "qt missing"
   in_termux usr/bin/qin-remote && ok "remote on the keys installed" || note "no remote on the keys (it needs root and the start screen)"
+  in_termux usr/bin/qin-usb && ok "USB stick installed" || note "no USB stick (it needs root and the start screen)"
   in_termux usr/bin/qin-start && ok "start screen installed" || note "no start screen (qin.sh start install)"
   in_termux usr/bin/games && ok "games menu installed" || note "no games: https://github.com/morgunovtech/ultimate-java-gaming-machine"
   echo "== settings"

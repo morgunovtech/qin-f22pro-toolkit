@@ -1,0 +1,121 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# qin-usb — the phone as a USB stick, by its own keys: opened, it gives the disk to the computer; it says who has the disk now.
+# The work is done by qin-usb.sh, as root; this is only its screen.
+# shellcheck source=scripts/qin-root.sh
+. "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SCREEN, SYS, root
+USB=${QIN_USB:-/data/adb/service.d/qin-usb.sh}
+export LANG=${LANG:-en_US.UTF-8}
+
+TITLE='USB stick'; EXIT='Exit'; WAIT='One moment...'
+NEW=$'There is no disk yet.\n  How big? The space is\n  taken from the phone at once.'; GB='GB'; NO_ROOM=$'No room for a disk:\n  8 GB must be free.'
+WAITING=$'Connect the cable\n  to the computer.'; COMPUTER=$'The computer has the disk.\n  When you are done, eject it\n  there: it comes back here.'
+PHONE=$'The phone has the disk:\n  the folder USB, %s free.'; UNREAD=$'The phone cannot read this\n  disk. A computer may.'
+GIVE='Give to the computer'; TAKE='Switch off'; FORCE='Take without ejecting'; BOOT='Boot image (ISO)'; KEEP='Exit, leave it on'; WHICH='Which image?'
+NO_ROOT=$'Termux has no root: Magisk,\n  Superuser, switch Termux on.'; NO_FILE=$'qin-usb.sh is not on the phone:\n  run install.sh again.'
+BUSY=$'A file of the disk is open\n  on the phone. Close it.'; FOLDER=$'There are files in the folder\n  USB: move them elsewhere.'; FAILED='It did not work:'
+NO_USB=$'The disk is free again, but\n  the usual USB is not back.'; AGAIN='Try again'
+case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
+TITLE='Флешка'; EXIT='Выход'; WAIT='Секунду...'
+NEW=$'Диска ещё нет. Какой размер?\n  Место на телефоне\n  займётся сразу.'; GB='ГБ'; NO_ROOM=$'Для диска нет места:\n  нужно 8 ГБ свободных.'
+WAITING=$'Подключите кабель\n  к компьютеру.'; COMPUTER=$'Диск у компьютера.\n  Закончив, извлеките его там:\n  он вернётся на телефон.'
+PHONE=$'Диск у телефона:\n  папка USB, свободно %s.'; UNREAD=$'Телефон не читает этот диск.\n  Компьютер, может, прочтёт.'
+GIVE='Отдать компьютеру'; TAKE='Выключить'; FORCE='Забрать без извлечения'; BOOT='Образ для загрузки (ISO)'; KEEP='Выйти, не выключая'; WHICH='Какой образ?'
+NO_ROOT=$'У Termux нет прав root: Magisk,\n  Superuser, включить Termux.'; NO_FILE=$'На телефоне нет qin-usb.sh:\n  запустите install.sh ещё раз.'
+BUSY=$'На телефоне открыт файл\n  с диска. Закройте его.'; FOLDER=$'В папке USB есть файлы:\n  перенесите их.'; FAILED='Не получилось:'
+NO_USB=$'Диск уже не у компьютера, но\n  обычный USB не вернулся.'; AGAIN='Ещё раз';;
+esac
+
+trap 'stty echo 2>/dev/null; printf "\033[?25h"' EXIT; trap 'exit 0' HUP TERM INT
+stty -echo 2>/dev/null
+
+draw() {
+  local i
+  printf '\033[?25l\033[H\033[K\n  \033[1m%s\033[0m\033[K\n\033[K\n  %s\033[K\n\033[K\n' "$TITLE" "${TEXT//$'\n'/$'\033[K\n'}"
+  for i in "${!ITEMS[@]}"; do
+    if [ "$i" = "$at" ]; then printf '  \033[7m %s  %s \033[0m\033[K\n' $(( (i+1)%${#ITEMS[@]} )) "${ITEMS[i]}"; else printf '   %s  %s\033[K\n' $(( (i+1)%${#ITEMS[@]} )) "${ITEMS[i]}"; fi
+  done
+  printf '\033[J'
+}
+
+# look — what the disk is doing now: STATE, the words for it and the lines to choose from. The last line is always 0, the way out.
+look() {
+  local now room n
+  now=$(root "$USB" status)
+  [ "$now" != "$STATE" ] || return 1
+  STATE=$now; at=0; ITEMS=(); ACTS=()
+  case $now in
+    none) room=$(root "$USB" room); TEXT=$NEW
+      for n in 4 8 16 32; do [ "$n" -gt "${room:-0}" ] || { ITEMS+=("$n $GB"); ACTS+=("make $n"); }; done
+      [ ${#ITEMS[@]} -gt 0 ] || TEXT=$NO_ROOM;;
+    # The first line is the harmless one: OK pressed twice must not cut a computer off.
+    waiting) TEXT=$WAITING; ITEMS=("$KEEP" "$TAKE"); ACTS=(keep off);;
+    computer) TEXT=$COMPUTER; ITEMS=("$KEEP" "$FORCE"); ACTS=(keep off);;
+    'phone '*) TEXT=${PHONE/\%s/${now#phone }}; ITEMS=("$GIVE"); ACTS=(on);;
+    nousb) TEXT=$NO_USB; ITEMS=("$AGAIN"); ACTS=(off);;
+    unread) TEXT=$UNREAD; ITEMS=("$GIVE"); ACTS=(on);;
+    *) TEXT="$FAILED"$'\n  '"$now";;
+  esac
+  case $now in none|waiting|phone*|unread) IMAGES=$(root "$USB" images); [ -z "$IMAGES" ] || { ITEMS+=("$BOOT"); ACTS+=(images); };; esac
+  ITEMS+=("$EXIT"); ACTS+=(quit)
+}
+
+# choose — sets `at`; without a key it looks every second whether the disk has moved. PICK stops that for a list of images.
+choose() {
+  local k rest n size=''
+  while :; do
+    [ "$size" = "$(stty size 2>/dev/null)" ] || { size=$(stty size); clear; draw; }
+    IFS= read -rsn1 -t 1 k || { [ $? -gt 128 ] || exit 0; [ -n "$PICK" ] || ! look || draw; continue; }
+    n=''
+    case $k in
+      '') return 0;;
+      $'\033') rest=''; IFS= read -rsn2 -t 0.2 rest
+        case $rest in
+          '[A'|OA) at=$(( (at+${#ITEMS[@]}-1)%${#ITEMS[@]} )); draw;; '[B'|OB) at=$(( (at+1)%${#ITEMS[@]} )); draw;;
+          [[O]*) ;; *) at=$((${#ITEMS[@]}-1)); return 0;;   # Back is the last line, the way out
+        esac;;
+      # The T9 keyboard turns a short press of a digit into a letter of that key.
+      0|' ') n=$((${#ITEMS[@]}-1));;
+      1|,|.) n=0;; 2|[abcABC]|а|б|в|г|А|Б|В|Г) n=1;; 3|[defDEF]|д|е|ж|з|Д|Е|Ж|З) n=2;; 4|[ghiGHI]|и|й|к|л|И|Й|К|Л) n=3;; 5|[jklJKL]|м|н|о|п|М|Н|О|П) n=4;;
+    esac
+    [ -n "$n" ] && [ "$n" -lt ${#ITEMS[@]} ] || continue
+    [ "$n" != $((${#ITEMS[@]}-1)) ] || case $k in 0|' ') ;; *) continue;; esac
+    at=$n; draw
+    # The letter may come once more, and a digit brings the on-screen keyboard up.
+    while IFS= read -rsn1 -t 0.9 _; do :; done
+    root "$SCREEN" no-keyboard >/dev/null
+    return 0
+  done
+}
+
+# work COMMAND... — and what to say when it fails.
+work() {
+  local out
+  TEXT=$WAIT; ITEMS=(); draw
+  if out=$(root "$USB" "$@"); then STATE=''; look; return 0; fi
+  STATE=''; look
+  case $out in *busy) out=$BUSY;; folder) out=$FOLDER;; *) out="$FAILED"$'\n  '"$out";; esac
+  TEXT=$out
+  return 1
+}
+
+root_open; root "$SCREEN" upright >/dev/null; root "$SCREEN" no-keyboard >/dev/null
+STATE=''; PICK=''; ITEMS=("$EXIT"); at=0; TEXT=''
+clear
+if [ "$(root -c 'echo yes')" != yes ]; then TEXT=$NO_ROOT; PICK=1; choose; exit 1; fi
+[ "$(root -c "[ -f '$USB' ] && echo yes")" = yes ] || { TEXT=$NO_FILE; PICK=1; choose; exit 1; }
+look
+# Opened for this: the disk goes to the computer without another question.
+case $STATE in 'phone '*|unread) work on;; esac
+while :; do
+  choose
+  case ${ACTS[at]} in
+    make*) work make "${ACTS[at]#make }" && work on;;
+    images) mapfile -t files <<< "$IMAGES"; ITEMS=("${files[@]##*/}" "$EXIT"); TEXT=$WHICH; PICK=1; at=0
+      choose; PICK=''
+      if [ "$at" -lt ${#files[@]} ]; then work on "${files[at]}"; else STATE=''; look; fi;;
+    # Leaving before a computer came: nobody needs the mode, and the usual USB comes back.
+    quit) [ "$STATE" != waiting ] || { TEXT=$WAIT; ITEMS=(); draw; root "$USB" leave >/dev/null; }; clear; exit 0;;
+    keep) clear; exit 0;;
+    *) work "${ACTS[at]}";;
+  esac
+done
