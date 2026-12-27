@@ -59,6 +59,8 @@ ap_start() {
   [ -n "$n" ] && [ -n "$p" ] || { echo "no name or password: Settings, hotspot"; return 1; }
   case $(conf Band) in 2) b=5;; 3) b=any;; *) b=2;; esac
   cmd wifi start-softap "$n" wpa2 "$p" -b $b >/dev/null 2>&1
+  # Android makes the interface anew each time, with IPv6 on it.
+  i=0; while [ ! -e "$V6" ] && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.2; done; no_v6
 }
 
 # ---- the only way out
@@ -86,13 +88,14 @@ fence() {
   rule nat PREROUTING -i "$AP" -p udp --dport 53 -j DNAT --to-destination "$DNS"
   rule nat PREROUTING -i "$AP" -p tcp --dport 53 -j DNAT --to-destination "$DNS"
   # Only IPv4 goes this way. Android can pass IPv6 on below iptables, so the hotspot has none at all.
-  echo 1 > "$V6" 2>/dev/null
+  no_v6
   for c in FORWARD INPUT; do ip6tables -w -C $c -i "$AP" -j DROP 2>/dev/null || ip6tables -w -I $c -i "$AP" -j DROP; done
   echo 1 > "$R/proc/sys/net/ipv4/ip_forward"
 }
 DNS=1.1.1.1; V6=$R/proc/sys/net/ipv6/conf/$AP/disable_ipv6
 rule() { t=$1; c=$2; shift 2; iptables -w -t "$t" -C "$c" "$@" 2>/dev/null || iptables -w -t "$t" -I "$c" "$@"; }
 unrule() { t=$1; c=$2; shift 2; while iptables -w -t "$t" -D "$c" "$@" 2>/dev/null; do :; done; }
+no_v6() { [ ! -e "$V6" ] || echo 1 > "$V6"; }
 # gate — the way out, when there is one. It goes away with its interface by itself.
 gate() {
   t=$(out) || return 1; g=''
@@ -111,7 +114,7 @@ unfence() {
   unrule nat PREROUTING -i "$AP" -p udp --dport 53 -j DNAT --to-destination "$DNS"
   unrule nat PREROUTING -i "$AP" -p tcp --dport 53 -j DNAT --to-destination "$DNS"
   for c in FORWARD INPUT; do while ip6tables -w -D $c -i "$AP" -j DROP 2>/dev/null; do :; done; done
-  echo 0 > "$V6" 2>/dev/null
+  [ ! -e "$V6" ] || echo 0 > "$V6"
 }
 
 # ---- the VPN
@@ -142,7 +145,8 @@ on() {
   direct || vpn UP
   ap_up || ap_start || { off; return 1; }
   say on; echo "down down down" > "$D/state"
-  [ -n "$QIN_NO_WATCH" ] || setsid /system/bin/sh "$0" watch </dev/null >/dev/null 2>&1 9>&- &
+  # Not `||` and `&` in one line: that leaves a copy of this shell waiting, with the lock in its hands.
+  if [ -z "$QIN_NO_WATCH" ]; then setsid /system/bin/sh "$0" watch </dev/null >/dev/null 2>&1 9>&- & fi
 }
 
 off() {
@@ -165,40 +169,40 @@ off() {
 
 # watch — every few seconds: is each part there, and does a packet come back? What is gone is put up again, the gentle way first.
 watch() {
-  echo $$ > "$D/pid"; bad=0; since=0; what=''; rx=''
+  echo $$ > "$D/pid"; noap=0; bad=0; since=0; what=''; rx=''
   while :; do
     # Under the lock, so that `off` never meets a hotspot that is being put up again.
     lock; [ -e "$ON" ] && [ "$(cat "$D/pid")" = $$ ] || return 0
     fence; now=$(cut -d. -f1 "$R/proc/uptime"); w=''; a=up; v=up; n=up; ! direct || v=-
-    ap_up || { a=down; w=hotspot; }
-    if gate && out_ok; then :
+    if ap_up; then noap=0; else noap=$((noap+1)); a=down; w=hotspot; fi
+    # Each part has its own count of looks: one that fell must not wait for the other's turn.
+    # The hotspot first: a look at a network that is silent takes seconds.
+    [ $((noap%4)) != 1 ] || { cmd wifi stop-softap; sleep 1; ap_start; } >/dev/null 2>&1
+    if gate && out_ok; then bad=0
     elif direct; then n=down; w="$w net"
     elif net_ok; then v=down; w="$w vpn"
     else v=down; n=down; w="$w net"; fi
     w=${w# }; echo "$a $v $n" > "$D/state"
     if [ -z "$w" ]; then
       [ -z "$what" ] || say "back after $((now-since)) s: $what"
-      what=''; bad=0
+      what=''
     else
       [ -n "$what" ] || { since=$now; say "lost: $w"; }
-      what=$w; bad=$((bad+1)); mend
+      what=$w; [ "$n$v" = up- ] || [ "$n$v" = upup ] || { bad=$((bad+1)); mend; }
     fi
     exec 9>&-
-    # Every packet wakes the modem. With nobody on the hotspot a look now and then is enough.
-    if [ -z "$w" ] && [ "$(clients)" = 0 ]; then sleep $((STEP*6)); else sleep "$STEP"; fi
+    # Every packet wakes the modem. With nobody on the hotspot it is asked now and then; the hotspot itself is seen for nothing.
+    j=0; while sleep "$STEP"; j=$((j+1)); [ -z "$w" ] && [ $j -lt 6 ] && ap_up && [ "$(clients)" = 0 ]; do :; done
   done
 }
 
-# mend — by what is missing and for how many looks. A lost packet is not a reason to tear a tunnel down.
+# mend — the way out: by what is missing and for how many looks. A lost packet is not a reason to tear a tunnel down.
 mend() {
-  case $w in *hotspot*) [ $((bad%4)) != 1 ] || { cmd wifi stop-softap; sleep 1; ap_start; } >/dev/null 2>&1;; esac
   case $w in
     *vpn*) if ! tun >/dev/null; then [ $((bad%3)) != 1 ] || vpn UP
       elif [ $((bad%6)) = 0 ]; then say "VPN restarted"; vpn DOWN; sleep 1; vpn UP; fi;;
-    *net*) case $((bad%36)) in
-        12) say "mobile data restarted"; data disable; sleep 2; data enable;;
-        24) say "radio restarted"; plane enable; sleep 3; plane disable;;
-      esac;;
+    # Not by airplane mode: it takes the hotspot down too, for twenty seconds.
+    *net*) [ $((bad%12)) != 0 ] || { say "mobile data restarted"; data disable; sleep 2; data enable; };;
   esac
 }
 

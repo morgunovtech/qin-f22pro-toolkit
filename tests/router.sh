@@ -4,7 +4,7 @@
 
 # --- the Wi-Fi router: its rules are kept in files here, one line a rule, as iptables and ip would keep them
 Q=$W/rt; mkdir -p "$Q"/data/{adb/qin-router,data/org.amnezia.awg/files,misc/apexdata/com.android.wifi} "$Q"/sys/{power,class/net/ap0} "$Q"/proc/{1,sys/net/ipv4,sys/net/ipv6/conf/ap0}
-: > "$Q/data/data/org.amnezia.awg/files/home.conf"; echo '100.0 1' > "$Q/proc/uptime"; : > "$Q/rules"; : > "$Q/set"; : > "$Q/did"
+: > "$Q/data/data/org.amnezia.awg/files/home.conf"; echo '100.0 1' > "$Q/proc/uptime"; echo 0 > "$Q/proc/sys/net/ipv6/conf/ap0/disable_ipv6"; : > "$Q/rules"; : > "$Q/set"; : > "$Q/did"
 cat > "$Q/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml" <<'XML'
 <string name="WifiSsid">&quot;Tom &amp; Co&quot;</string>
 <string name="Passphrase">a&lt;b c&apos;d1</string>
@@ -25,10 +25,10 @@ qs ip 'case "$*" in
   *"addr show ap0") [ ! -e $Q/ap ] || echo "    inet 192.168.43.1/24";; "neigh show dev ap0") cat $Q/people 2>/dev/null;; esac'
 qs cmd 'echo "cmd $*" >> $Q/did; case $2 in start-softap) grep -c . $Q/rules > $Q/fenced-before; [ -e $Q/broken ] || : > $Q/ap;; stop-softap) rm -f $Q/ap; grep -c . $Q/rules > $Q/fenced-after;; esac; true'
 qs am 'case $* in *_UP*) mkdir -p $Q/sys/class/net/tun0/statistics; echo 0 > $Q/sys/class/net/tun0/statistics/rx_packets; echo "vpn up" >> $Q/did;; *_DOWN*) rm -rf $Q/sys/class/net/tun0; echo "vpn down" >> $Q/did;; esac'
-qs ping 'case $2 in tun*) [ ! -e $Q/novpn ];; *) [ ! -e $Q/nosim ];; esac'
+qs ping 'echo "asked $2" >> $Q/did; case $2 in tun*) [ ! -e $Q/novpn ];; *) [ ! -e $Q/nosim ];; esac'
 qs settings 'case $3 in airplane_mode_on) echo 1;; *) echo 0;; esac'; qs svc 'echo "svc $*" >> $Q/did'; qs getprop ''; qs flock ''
 # Each sleep between two looks of the watch is one line of $Q/life: what happens to the phone meanwhile. After the last one it is switched off.
-qs sleep 'case $1 in 5|30) ;; *) exit 0;; esac; echo "slept $1" >> $Q/did; [ -s $Q/life ] || { rm -f $Q/data/adb/qin-router/on; exit 0; }; c=$(head -1 $Q/life); sed 1d $Q/life > $Q/r; cp $Q/r $Q/life; cd $Q; eval "$c"'
+qs sleep 'case $1 in 5) ;; *) exit 0;; esac; echo "slept $1" >> $Q/did; [ -s $Q/life ] || { rm -f $Q/data/adb/qin-router/on; exit 0; }; c=$(head -1 $Q/life); sed 1d $Q/life > $Q/r; cp $Q/r $Q/life; cd $Q; eval "$c"'
 router() { PATH=$Q/bin:$PATH QIN_ROUTER_ROOT=$Q QIN_NO_WATCH=1 sh scripts/qin-router.sh "$@"; }
 life() { : > "$Q/did"; rm -f "$Q/data/adb/qin-router/log"; printf '%s\n' "$@" > "$Q/life"; router watch; : > "$Q/data/adb/qin-router/on"; }
 log() { router log | cut -d' ' -f3- | tr '\n' ','; }
@@ -38,12 +38,13 @@ is "router: the fence stands before the hotspot starts" "$([ "$(cat "$Q/fenced-b
 # In this order: the VPN's table, then nothing. Whatever is not for the VPN is refused.
 is "router: past the VPN there is no way" "$(grep -cE '^rule iif ap0 pref 5100 table 5100$|^rule iif ap0 pref 5101 unreachable$|^v4 filter qin_router -i ap0 -j REJECT$|^v6 filter (FORWARD|INPUT) -i ap0 -j DROP$' "$Q/rules") $(cat "$Q/proc/sys/net/ipv6/conf/ap0/disable_ipv6")" "5 1"
 is "router: names are asked through the VPN" "$(grep -c '^v4 nat PREROUTING -i ap0 -p .* --dport 53 -j DNAT' "$Q/rules")" 2
-rules=$(sort "$Q/rules"); life true true
-is "router: all well: no breaks, no rule twice, few looks with nobody there" "$(log) $([ "$rules" = "$(sort "$Q/rules")" ] && echo same) $(grep -c 'slept 30' "$Q/did") $(cat "$Q/way")" " same 3 route replace default dev tun0 table 5100"
-echo '192.168.43.7 lladdr 0 REACHABLE' > "$Q/people"; life true
-is "router: somebody there: a look every 5 s" "$(grep -c 'slept 5' "$Q/did")" 2
+rules=$(sort "$Q/rules"); life true true true true true true true
+is "router: all well: no breaks, no rule twice, the modem is woken every 30 s with nobody there" "$(log) $([ "$rules" = "$(sort "$Q/rules")" ] && echo same) $(grep -c asked "$Q/did") $(cat "$Q/way")" " same 2 route replace default dev tun0 table 5100"
+echo '192.168.43.7 lladdr 0 REACHABLE' > "$Q/people"; life true true
+is "router: somebody there: a look every 5 s" "$(grep -c asked "$Q/did")" 3
 echo $$ > "$Q/data/adb/qin-router/pid"; mkdir "$Q/proc/$$"; is "router: the state for the screen" "$(router status)" "on up up up 1"
 rmdir "$Q/proc/$$"; is "router: nobody watches it: said" "$(router status)" dead
+is "router: the hotspot is not left waiting while the operator is silent" "$(life ': > nosim; : > novpn' true true 'rm ap' true; grep -c start-softap "$Q/did"; rm "$Q/nosim" "$Q/novpn")" 1
 life 'rm ap; echo 107.0 1 > proc/uptime' 'echo 113.0 1 > proc/uptime'
 is "router: the hotspot fell: put up again, with the time" "$(log)" "lost: hotspot,back after 6 s: hotspot,"
 life 'rm -r sys/class/net/tun0; echo 200.0 1 > proc/uptime' 'echo 206.0 1 > proc/uptime'
