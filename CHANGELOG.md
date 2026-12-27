@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 - The hotspot no longer goes off for a moment after every ten minutes with nobody on it: it is started the way Android's own
   switch does it. If it does not start, the next try is in 2.4 GHz.
+- Switched off, the router gives back Wi-Fi that was on in airplane mode; it used to stay off.
 - With several tunnels in AmneziaWG and a silent one the screen said "connecting", though the router leaves that one alone:
   now it asks to choose another.
 

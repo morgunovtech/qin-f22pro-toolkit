@@ -216,7 +216,7 @@ on() {
   [ "$1" = again ] || rm -f "$VIA" "$SRC"
   new=$(via); echo "$new" > "$VIA"; new=$(src); echo "$new" > "$SRC"
   [ -z "$old" ] || [ "$old" = "$(cat "$VIA" "$SRC")" ] || unfence
-  if [ ! -e "$D/was" ]; then echo "$(get airplane_mode_on) $(get mobile_data) $(tun >/dev/null && echo 1 || echo 0) $(cat "$FWD")" > "$D/was"; fi
+  if [ ! -e "$D/was" ]; then echo "$(get airplane_mode_on) $(get mobile_data) $(tun >/dev/null && echo 1 || echo 0) $(cat "$FWD") $(get wifi_on)" > "$D/was"; fi
   : > "$ON"
   fence
   # In a Wi-Fi mobile data is off, so that nothing of the phone's goes by it either, and airplane mode stays as it is.
@@ -237,7 +237,7 @@ off() {
   i=0; while ap_up && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.5; done
   ! ap_up || { echo "the hotspot did not stop"; return 1; }
   rm -f "$ON" "$D/pid" "$D/state"
-  a=''; m=''; v=''; f=''; [ ! -s "$D/was" ] || read -r a m v f < "$D/was"
+  a=''; m=''; v=''; f=''; net=''; [ ! -s "$D/was" ] || read -r a m v f net < "$D/was"
   # A tunnel that was up before the router stays up.
   direct || [ "$v" = 1 ] || vpn DOWN
   unfence; wifi; w=$?; rm -f "$VIA" "$SRC"
@@ -245,7 +245,11 @@ off() {
     # Not while Android shares by the cable or Bluetooth too.
     [ "$f" != 0 ] || dumpsys tethering 2>/dev/null | grep -q '^ *[a-z0-9-]* - TetheredState' || echo 0 > "$FWD"
     if [ "$m" = 0 ]; then data disable; elif [ $w = 0 ]; then data enable; fi
-    [ "$a" != 1 ] || [ "$(get airplane_mode_on)" = 1 ] || plane enable
+    [ "$a" != 1 ] || [ "$(get airplane_mode_on)" = 1 ] || {
+      plane enable
+      # Airplane mode takes Wi-Fi away (3 in wifi_on), also one that was on in it before (2).
+      case $net in 1|2) i=0; until [ "$(get wifi_on)" = 3 ] || [ $i = 10 ]; do i=$((i+1)); sleep 0.5; done; svc wifi enable;; esac
+    }
     rm -f "$D/was"
   fi
   echo qin-router > "$R/sys/power/wake_unlock"
