@@ -24,7 +24,8 @@ This repo must never carry anything device-unique or redistributed:
 
 No bots, servers, API keys, DNS records, or cloud projects. On the phone `install.sh`
 leaves apps, `qt`, `qin-remote`, `qin-usb`, `qin-router`, `qin-start` and `qin-root.sh` in Termux, a line in `~/.bashrc`,
-`/data/adb/qin-start`, four start-up scripts, `/data/adb/qin-router` and the disk of the USB stick (`/data/adb/qin-usb`); `mac-remote/build.sh`, run separately, adds our app *Mac*; `docs/ROLLBACK.md` says how to remove
+`/data/adb/qin-start`, four start-up scripts, `/data/adb/qin-router` and the disk of the USB stick (`/data/adb/qin-usb`); `mac-remote/build.sh`, run separately, adds our app *Mac*;
+`qin.sh home`, run separately, adds Tailscale (`/data/adb/qin-router/home`, with its key) and the machine `qin` in the owner's tailnet; `docs/ROLLBACK.md` says how to remove
 them. Tearing it down is `gh repo delete`.
 
 ## Conventions

@@ -254,6 +254,21 @@ mkdir -p "$W/gone/rd"; : > "$W/gone/rd/on"; echo "rm $W/gone/rd/on; echo off >> 
 is "uninstall: a router that is on is switched off, then taken away" "$(gone_r) $(cat "$W/gone/said") $([ -e "$W/gone/r" ] || [ -e "$W/gone/rd" ] || echo nothing)" "gone off nothing"
 mkdir "$W/gone/rd"; : > "$W/gone/rd/on"; echo 'exit 1' > "$W/gone/r"
 is "uninstall: one that does not switch off is left, and said" "$(gone_r) $([ -f "$W/gone/r" ] && echo left)" "it did not switch off left"
+# Tailscale for the router: a copy of the installer with another SHA-256, and a phone that keeps its files here
+H=$W/home; mkdir -p "$H"/{repo,adb/service.d,tmp,ts/t}; cp -R scripts config "$H/repo/"; echo cli > "$H/ts/t/tailscale"; echo daemon > "$H/ts/t/tailscaled"; tar czf "$H/ts.tgz" -C "$H/ts" t
+sed "s/^TS_SUM=.*/TS_SUM=$({ sha256sum "$H/ts.tgz" 2>/dev/null || shasum -a 256 "$H/ts.tgz"; } | cut -d' ' -f1)/" scripts/qin.sh > "$H/repo/scripts/qin.sh"
+stub curl "while [ \$# -gt 0 ]; do [ \"\$1\" != -o ] || o=\$2; shift; done; echo got >> $H/did; cp $H/ts.tgz \"\$o\""
+stub adb "H=$H; case \"\$*\" in devices) printf 'List\nx\tdevice\n';; *product.model) echo F22Pro;; *version.sdk) echo 31;; *'command -v su'*) echo yes;; push*) cp \"\$2\" \"\$3\" \$H/tmp/; [ ! -e \$H/torn ] || echo x >> \$H/tmp/tailscaled;;
+  'shell su') { echo 'id() { echo 0; }'; sed \"s#/data/adb#\$H/adb#g; s#/data/local/tmp#\$H/tmp#g\"; } | sh;; \"shell su -c\"*) echo \"\$*\" >> \$H/did; echo https://login.example/a/1; [ ! -e \$H/refused ];; esac"
+at_home() { : > "$H/did"; bash "$H/repo/scripts/qin.sh" home "$@" > "$H/out" 2>&1; echo "$?"; }
+is "qin.sh home: no router on the phone: said, nothing is downloaded" "$(at_home) $(grep -c 'run install.sh first' "$H/out") $(cat "$H/did")" "1 1 "
+: > "$H/adb/service.d/qin-router.sh"; : > "$H/torn"
+is "qin.sh home: a program that did not arrive whole is not used, and nobody is asked to sign in" "$(at_home) $(cat "$H/did") $(ls "$H/adb/qin-router/home")" "1 got "
+rm "$H/torn"; is "qin.sh home: Tailscale goes onto the phone, the link is shown, the key's end is mentioned" "$(at_home nas --open 8096,8123) $(cat "$H/did") $(cat "$H"/adb/qin-router/home/{tailscale,tailscaled} | tr '\n' ' ')$(ls "$H/tmp") $(grep -c 'https://login.example\|Disable key expiry' "$H/out")" "0 got
+shell su -c 'sh /data/adb/service.d/qin-router.sh login nas 8096,8123' cli daemon  2"
+is "qin.sh home: again: nothing is downloaded, the computer is found by itself" "$(at_home) $(cat "$H/did")" "0 shell su -c 'sh /data/adb/service.d/qin-router.sh login - '"
+: > "$H/refused"; is "qin.sh home: no sign-in: failed, no talk of the key" "$(at_home) $(grep -c 'Disable key' "$H/out")" "1 0"
+is "qin.sh home: a word that would be a command on the phone is refused" "$(at_home 'x;id') $(at_home --open '1 2') $(cat "$H/did")" "1 1 "
 
 # --- its screen: opened, it gives the disk; the first line of a computer that works is not the one that cuts it off
 cp scripts/qin-usb "$W/t/"

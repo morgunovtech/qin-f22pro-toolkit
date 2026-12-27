@@ -34,6 +34,13 @@ Termux must be the build from GitHub: the one from F-Droid cannot be set up from
 computer. Google Play Protect may stop it as made for an older Android; whether to
 install it anyway is your decision.
 
+### Not an app, only after `qin.sh home`
+
+- **Tailscale** 1.106.6, its own build for Linux (arm64), for the Wi-Fi router — BSD-3-Clause,
+  [github.com/tailscale/tailscale](https://github.com/tailscale/tailscale), from
+  `https://pkgs.tailscale.com/stable/tailscale_1.106.6_arm64.tgz`, SHA-256
+  `76acc25127c51ea02241030e996e986144d8b9e1097140bba84bd37853ed0c28`.
+
 ### Built from source
 
 - **Simple USB Terminal** `de.kai_morich.simple_usb_terminal` — MIT,

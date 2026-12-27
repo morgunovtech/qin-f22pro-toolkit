@@ -85,6 +85,9 @@ changed. By hand:
 adb shell "su -c 'sh /data/adb/service.d/qin-router.sh off; rm -r /data/adb/service.d/qin-router.sh /data/adb/qin-router'"
 ```
 
+With Tailscale on it (`qin.sh home`), both commands take it off the phone too, with its key. On Tailscale's site the machine `qin`
+stays in the list: remove it there. To keep the router and stop using home, choose *Share without home* on its screen.
+
 ## Digits held down
 
 `uninstall.sh` takes them away. By hand:
