@@ -197,7 +197,9 @@ usb_new; echo 8 > "$UR/fsck"; usb boot; is "usb: a disk that the check could not
 usb_new; echo "$UI" > "$UL/file"; is "usb: the phone does not touch what the computer has" "$(usb boot) $(grep -c . "$UR/proc/mounts")" "the computer still has the disk 0"
 is "usb: no second disk over the first" "$(usb make 4)" "there is a disk already"
 usb_new; mkdir "$UR/data/media/0/ISO"; : > "$UR/data/media/0/ISO/a b.iso"; usb on "$(usb images)"
-is "usb: a boot image is a CD, read-only" "$(cat "$UL/cdrom")$(cat "$UL/ro") $(basename "$(cat "$UL/file")")" "11 a b.iso"; usb off
+is "usb: an image without a boot sector is a CD, read-only" "$(cat "$UL/cdrom")$(cat "$UL/ro") $(basename "$(cat "$UL/file")")" "11 a b.iso"; usb off
+{ head -c 510 /dev/zero; printf '\125\252'; } > "$UR/data/media/0/ISO/a b.iso"; usb on "$(usb images)"
+is "usb: one with a boot sector is a disk, read-only" "$(cat "$UL/cdrom")$(cat "$UL/ro")" 01; usb off
 is "usb: after it the disk is writable again" "$(cat "$UL/cdrom")$(cat "$UL/ro")" 00
 
 # --- its screen: opened, it gives the disk; the first line of a computer that works is not the one that cuts it off

@@ -190,7 +190,8 @@ the folder `USB` of its storage. To give the disk away again, choose the line ag
 - One file is at most 4 GB: that is FAT32, which Windows, macOS, Linux and most TVs read.
 - A computer that forbids USB sticks forbids this one too.
 - An `.iso` or `.img` in the folder `ISO` of the phone's storage adds the line *Boot image*:
-  the computer gets it read-only, to start or install a system from.
+  the computer gets it read-only, to start or install a system from. An `.iso` that cannot start from a
+  disk is shown as a CD; macOS does not read that one.
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux. Everything in it is done with
 the phone's keys: arrows and OK, or the digit of a line; Back leads one step back and

@@ -22,8 +22,13 @@ G=$R/config/usb_gadget/g1; C=$G/configs/b.1; LUN=$G/functions/mass_storage.usb0/
 SH=/system/bin/sh; [ -x $SH ] || SH="sh"
 UDC=$(getprop sys.usb.controller); UDC=${UDC:-musb-hdrc}
 
-# Termux has a view of the mounts of its own: what is mounted there, Android would not see.
-[ -n "$R" ] || [ "$(readlink /proc/self/ns/mnt)" = "$(readlink /proc/1/ns/mnt)" ] || exec nsenter -t 1 -m -- $SH "$0" "$@"
+# At boot Magisk runs this in its BusyBox, whose losetup and mount are others; and Termux has a view of the mounts of its own: what
+# is mounted there, Android would not see. So it always goes on in Android's own shell, in the view of the whole phone.
+if [ -z "$R" ] && [ "$QIN_USB_IN" != 1 ]; then
+  unset ASH_STANDALONE; export QIN_USB_IN=1 PATH="/system/bin:$PATH"
+  case $0 in /*) me=$0;; *) me=$PWD/$0;; esac   # nsenter starts in /
+  exec /system/bin/nsenter -t 1 -m -- $SH "$me" "$@"
+fi
 
 mounted() { grep -q " $M " "$R/proc/mounts"; }
 # The kernel may take the boot code of a FAT for partitions: loop29p1 is not the disk, loop29 is.
@@ -51,6 +56,10 @@ to_phone() {
   # Without a label of our own: SELinux refuses it, and vfat is what Android expects of a stick.
   mount -t vfat -o $rw,nosuid,nodev,noexec,noatime,utf8,shortname=mixed,uid=1023,gid=1023,fmask=0007,dmask=0007 "$l" "$M" 2>/dev/null ||
     { losetup -d "$l"; return 1; }
+  [ -z "$R" ] || return 0
+  # Android remembers names: a file that the computer has deleted could not be made again. And its apps learn of new pictures and music.
+  echo 2 > /proc/sys/vm/drop_caches
+  content call --uri content://media/ --method scan_volume --arg external_primary </dev/null >/dev/null 2>&1 9>&- &
 }
 
 # from_phone — fails while an app has a file of the disk open.
@@ -76,6 +85,12 @@ bind() {
   return 1
 }
 
+# free — takes the file from the computer's side. As a CD this kernel says yes and keeps the file: so first it stops being a CD.
+free() {
+  i=0
+  while echo 0 > "$LUN/cdrom"; echo "" > "$LUN/file"; [ -n "$(given)" ]; do i=$((i+1)); [ $i -lt 10 ] || return 1; sleep 0.5; done
+} 2>/dev/null
+
 # usual — the USB the phone had before.
 usual() {
   rm -f "$C"/f[0-9]
@@ -90,13 +105,15 @@ on() {
   file=${1:-$IMG}; [ -f "$file" ] || { echo "no file: $file"; return 1; }
   [ ! -e "$ON" ] || off || return 1
   [ -n "$1" ] || from_phone || return 1
-  cd=0; case $file in *.iso|*.ISO) cd=1;; esac
+  # Most images of today start from a disk as well: they have a boot sector. Only the others become a CD, which macOS cannot read
+  # from this kernel.
+  cd=0; case $file in *.iso|*.ISO) [ "$(dd if="$file" bs=1 skip=510 count=2 2>/dev/null | od -An -tx1 | tr -d ' ')" = 55aa ] || cd=1;; esac
   mkdir -p "$D"; { echo "$file"; echo $$; } > "$ON"
   if [ ! -f "$D/links" ]; then
     { echo "id $(cat "$G/idProduct")"; for l in "$C"/f[0-9]; do [ ! -L "$l" ] || { t=$(readlink "$l"); echo "${l##*/} ${t##*/}"; }; done; } > "$D/links"
   fi
   unbind; rm -f "$C"/f[0-9]
-  echo "" > "$LUN/file"; echo $cd > "$LUN/cdrom"; echo 1 > "$LUN/removable"
+  free; echo $cd > "$LUN/cdrom"; echo 1 > "$LUN/removable"
   if [ -n "$1" ]; then echo 1; else echo 0; fi > "$LUN/ro"
   # An open file cannot change these; what the computer will see is read back.
   echo "$file" > "$LUN/file"
@@ -113,12 +130,10 @@ on() {
 off() {
   [ -e "$ON" ] || { to_phone; return; }
   # A computer may have locked the disk; without the bus it cannot.
-  unbind; i=0
-  while echo "" > "$LUN/file"; [ -n "$(given)" ]; do i=$((i+1)); [ $i -lt 10 ] || break; sleep 0.5; done 2>/dev/null
-  usual
+  unbind; free; usual
   # Still open: the phone does not touch the disk, and the mode stays on until this works.
   [ -z "$(given)" ] || { echo "the disk is not free yet"; return 1; }
-  echo 0 > "$LUN/ro"; echo 0 > "$LUN/cdrom"
+  echo 0 > "$LUN/ro"
   to_phone; rc=$?
   rm -f "$ON"; echo qin-usb > "$R/sys/power/wake_unlock"
   return $rc
