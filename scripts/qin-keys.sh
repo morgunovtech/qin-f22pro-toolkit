@@ -16,20 +16,31 @@ at_home() { [ "$(front)" = com.android.launcher3 ]; }
 
 torch() { if [ "$(cat "$TORCH")" = 0 ]; then echo 255 > "$TORCH"; else echo 0 > "$TORCH"; fi; }
 
+# The language of the start screen: chosen in ~/.bashrc, or the phone's. A window opened from here does not read that file.
+lang() {
+  l=$(sed -n "s/^ *export QT_LANG=[\"']\{0,1\}\([a-z]*\).*/\1/p" "$T/files/home/.bashrc" 2>/dev/null | tail -n 1)
+  [ -n "$l" ] || case $("$SYS/getprop" persist.sys.locale) in ru*) l=ru;; esac
+  printf '%s' "$l"
+}
+
 # A command of ours gets a window of its own in Termux, the way Termux's own "run command" does it. That service is closed
 # to other apps, root may call it: nothing is opened for them. A screen of ours that is open already ends and opens again,
-# or another window of Termux would come up; what it switched on stays on. Tools and games are not cut off, only shown.
+# or another window of Termux would come up; what it switched on stays on. The menu of games is not cut off while it is
+# open: Termux comes forward with the window it showed last.
 # Termux may not come forward by itself over another app: it only makes the window (2) and is called forward after that.
 open() {
   c=$T/files/usr/bin/$1
   case $1 in
-    *.*) "$SYS/monkey" -p "$1" -c android.intent.category.LAUNCHER 1; return;;
-    qin-*) "$SYS/pkill" -f "bash $c\$" && sleep 0.5;;
-    *) if "$SYS/pgrep" -f "bash $c\$"; then "$SYS/am" start -n com.termux/.app.TermuxActivity; return; fi;;
+    # Not by monkey: it would switch the turning of the screen on.
+    *.*) n=$("$SYS/cmd" package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$1" | tail -n 1)
+      case $n in */*) "$SYS/am" start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$n";; esac; return;;
+    games) if "$SYS/pgrep" -f "bash $c\$"; then "$SYS/am" start -n com.termux/.app.TermuxActivity; return; fi;;
+    *) "$SYS/pkill" -f "bash $c\$" && sleep 0.5;;
   esac
   [ -x "$c" ] || return 0
   "$SYS/am" startservice -n com.termux/.app.TermuxService -a com.termux.service_execute \
-    -d "com.termux.file:$c" --es com.termux.execute.session_action 2; sleep 0.5
+    -d "com.termux.file:$T/files/usr/bin/env" --esa com.termux.execute.arguments "QT_LANG=$(lang),$c" \
+    --es com.termux.execute.session_action 2; sleep 0.5
   "$SYS/am" start -n com.termux/.app.TermuxActivity
 }
 

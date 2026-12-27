@@ -220,8 +220,9 @@ is "usb: in all of this both sides never had the disk" "$([ -e "$UR/both" ] || e
 H=$W/hold; mkdir -p "$H/sys" "$H/t/files/usr/bin"; echo 0 > "$H/torch"; : > "$H/t/files/usr/bin/qin-router"; chmod +x "$H/t/files/usr/bin/qin-router"
 # shellcheck disable=SC2016
 printf '#!/bin/bash\necho "  mCurrentFocus=Window{1 u0 $(cat %s)/x.Y}"\n' "$H/front" > "$H/sys/dumpsys"
-for x in am cmd input monkey; do printf '#!/bin/bash\necho "%s $*" >> %s\n' "$x" "$H/did" > "$H/sys/$x"; done
-printf '#!/bin/bash\nexit 1\n' | tee "$H/sys/pkill" > "$H/sys/pgrep"; chmod +x "$H/sys/"*
+for x in am cmd input; do printf '#!/bin/bash\necho "%s $*" >> %s\n' "$x" "$H/did" > "$H/sys/$x"; done
+printf '#!/bin/bash\nexit 1\n' | tee "$H/sys/pkill" > "$H/sys/pgrep"; echo 'case $* in *resolve-activity*) echo org.example.app/.Main;; esac' >> "$H/sys/cmd"; printf '#!/bin/bash\necho ru-RU\n' > "$H/sys/getprop"
+chmod +x "$H/sys/"*; mkdir -p "$H/t/files/home"; for x in games qt; do cp "$H/t/files/usr/bin/qin-router" "$H/t/files/usr/bin/$x"; done
 # hold KEY SECONDS — the key goes down and up; the dialer comes when it is let go, as on the phone
 hold() {
   : > "$H/did"; echo "${AT:-com.android.launcher3}" > "$H/front"
@@ -232,11 +233,14 @@ hold 1 0.1; is "keys: a short press is the phone's own" "$(cat "$H/torch" "$H/di
 hold 1 2; got=$(cat "$H/torch"); is "keys: 1 held: the torch, then home from the dialer" "$got $(grep -c 'input keyevent 3' "$H/did")" "255 1"
 hold 1 2; is "keys: 1 held again: the torch is off" "$(cat "$H/torch")" 0
 AT=com.google.android.dialer hold 1 2; is "keys: not on the home screen: nothing" "$(cat "$H/torch" "$H/did")" 0
-hold 3 2; is "keys: 3 held: the router in a window of its own, called forward" "$(grep -c 'startservice.*usr/bin/qin-router ' "$H/did") $(tail -1 "$H/did")" "1 am start -n com.termux/.app.TermuxActivity"
+hold 3 2; is "keys: 3 held: the router in a window of its own, called forward" "$(grep -c 'startservice.*QT_LANG=ru,.*usr/bin/qin-router ' "$H/did") $(tail -1 "$H/did")" "1 am start -n com.termux/.app.TermuxActivity"
 hold 2 2; is "keys: a command that is not installed opens nothing" "$(grep -c '^am' "$H/did")" 0
 printf '%s\n' '1 -' '5 org.example.app' '3 torch' > "$H/keys"
-hold 1 2; got=$(cat "$H/torch" "$H/did"); hold 5 2; is "keys: the owner's file: a digit off, an app" "$got $(grep -c 'monkey -p org.example.app' "$H/did")" "0 1"
-hold 3 2; is "keys: the owner's file wins over ours" "$(cat "$H/torch")" 255; rm -r "$H"
+hold 1 2; got=$(cat "$H/torch" "$H/did"); hold 5 2; is "keys: the owner's file: a digit off, an app" "$got $(grep -c 'am start .*LAUNCHER -n org.example.app/.Main' "$H/did")" "0 1"
+hold 3 2; is "keys: the owner's file wins over ours" "$(cat "$H/torch")" 255
+printf '%s\n' '4 qt' '5 games' > "$H/keys"; echo "export QT_LANG='en'" > "$H/t/files/home/.bashrc"; printf '#!/bin/bash\n' | tee "$H/sys/pkill" > "$H/sys/pgrep"
+hold 4 2; is "keys: tools that are open open again, in the language of ~/.bashrc" "$(grep -c 'startservice.*QT_LANG=en,.*usr/bin/qt ' "$H/did")" 1
+hold 5 2; is "keys: the menu of games that is open is only shown" "$(grep -c startservice "$H/did") $(tail -1 "$H/did")" "0 am start -n com.termux/.app.TermuxActivity"; rm -r "$H"
 
 # uninstall: it speaks of the folder USB only while the disk is there; the second run knows no more than that
 gone() { sed -n '/^F=.*qin-usb.sh; D=/,/^EOF/p' scripts/qin.sh | sed "\$d; s#^F=.*#F=$W/gone/f; D=$W/gone/d; M=$W/gone/m#" | sh; }
