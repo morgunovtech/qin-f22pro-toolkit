@@ -224,14 +224,14 @@ for x in am cmd input monkey; do printf '#!/bin/bash\necho "%s $*" >> %s\n' "$x"
 printf '#!/bin/bash\nexit 1\n' | tee "$H/sys/pkill" > "$H/sys/pgrep"; chmod +x "$H/sys/"*
 # hold KEY SECONDS — the key goes down and up; the dialer comes when it is let go, as on the phone
 hold() {
-  : > "$H/did"; echo "${F:-com.android.launcher3}" > "$H/front"
+  : > "$H/did"; echo "${AT:-com.android.launcher3}" > "$H/front"
   { echo "EV_KEY KEY_$1 DOWN"; echo "EV_SYN SYN_REPORT 00000000"; sleep "$2"; echo com.google.android.dialer > "$H/front"; echo "EV_KEY KEY_$1 UP"; } |
     QIN_ONCE=1 QIN_HOLD=1 QIN_SYS=$H/sys QIN_TORCH=$H/torch QIN_KEYS=$H/keys QIN_TERMUX=$H/t bash scripts/qin-keys.sh
 }
 hold 1 0.1; is "keys: a short press is the phone's own" "$(cat "$H/torch" "$H/did")" 0
 hold 1 2; got=$(cat "$H/torch"); is "keys: 1 held: the torch, then home from the dialer" "$got $(grep -c 'input keyevent 3' "$H/did")" "255 1"
 hold 1 2; is "keys: 1 held again: the torch is off" "$(cat "$H/torch")" 0
-F=com.google.android.dialer hold 1 2; is "keys: not on the home screen: nothing" "$(cat "$H/torch" "$H/did")" 0
+AT=com.google.android.dialer hold 1 2; is "keys: not on the home screen: nothing" "$(cat "$H/torch" "$H/did")" 0
 hold 3 2; is "keys: 3 held: the router in a window of its own, called forward" "$(grep -c 'startservice.*usr/bin/qin-router ' "$H/did") $(tail -1 "$H/did")" "1 am start -n com.termux/.app.TermuxActivity"
 hold 2 2; is "keys: a command that is not installed opens nothing" "$(grep -c '^am' "$H/did")" 0
 printf '%s\n' '1 -' '5 org.example.app' '3 torch' > "$H/keys"
