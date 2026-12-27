@@ -203,8 +203,10 @@ from the factory may be the same on other phones; the screen says so while it is
 
 - It stays on until you switch it off, also with nobody on it and with the screen dark, and comes back
   after a restart. The phone does not sleep meanwhile, so the battery goes faster.
-- Every five seconds it looks whether the hotspot is there, and with somebody on it, whether the internet
-  answers. What fell is put up again; *Breaks* says when that was and how long it took.
+- Every second it looks whether the hotspot is there, and with somebody on it, every five seconds whether the
+  internet answers. A fallen hotspot is on the air again in two or three seconds; *Breaks* says what fell, when and for how long.
+- A device may leave for another network it knows while the hotspot is down, and stay there: iPhones do. Switch *Auto-Join*
+  off for that network on the device if it should not.
 - Switching it on takes the phone out of airplane mode and turns mobile data on; switching it off puts
   both back.
 - It gives IPv4 only. The names of sites are asked from Cloudflare (`1.1.1.1`), whatever the device has set, and the
