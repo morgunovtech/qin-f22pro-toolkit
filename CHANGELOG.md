@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
   phone's own keys. The arrows and OK are the TV's, the receiver's volume or the air
   conditioner's temperature; the volume runs while its key is held. It uses the remotes already
   set up in IR Blaster. Needs root.
+- `7` goes to the next remote at once, held down it shows the list. Remotes
+  of the same name are one remote, and *TV: Bedroom* and *TV: Living room* are one line of the list.
 - *Remote* keeps the state of a Midea air conditioner and shows it: degrees, mode, speed. Such a
   conditioner is told its whole state every time, so recorded buttons only repeat one state.
 - *Mac* in the same list: a Mac over Bluetooth by the phone's keys (arrows, Enter, Esc, volume, play,

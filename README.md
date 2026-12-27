@@ -106,7 +106,7 @@ without it, nor on a second one.
 
 | Task | How |
 |---|---|
-| **TV / receiver / AC remote** | Start screen → *Remote* → aim at the device from 1–3 m. Arrows and OK are the TV's, the receiver's volume or the air conditioner's temperature; a digit is power, source, mute and so on, as the screen says; `7` is another remote. Works offline. The remotes themselves are added once, in IR Blaster → *Remotes*; how, and which kinds the keys can use: [docs/IR.md](docs/IR.md). |
+| **TV / receiver / AC remote** | Start screen → *Remote* → aim at the device from 1–3 m. Arrows and OK are the TV's, the receiver's volume or the air conditioner's temperature; a digit is power, source, mute and so on, as the screen says; `7` is the next remote, held down it is the list. Works offline. The remotes themselves are added once, in IR Blaster → *Remotes*; how, and which kinds the keys can use: [docs/IR.md](docs/IR.md). |
 | **Mac remote** | Start screen → *Remote* → *Mac*. Over Bluetooth: arrows, OK is Enter, Back is Esc, `*` and `#` are the volume. It needs the app from `mac-remote/`, see [docs/IR.md](docs/IR.md). |
 | **"Mute every TV" (office)** | IR Blaster → *Macros* → run the mute macro; it replays dozens of brand mute codes in sequence. Built from a universal TV remote — see [docs/IR.md](docs/IR.md). |
 | **Network / DNS / site check** | Termux → `qt` → `1` this phone's address, ping of the router and the internet, DNS — nothing to type; `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request has a time limit: 2 s a ping reply, 1 s a hop, 5 s a DNS query, 10 s an HTTP request. |

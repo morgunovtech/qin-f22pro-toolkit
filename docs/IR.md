@@ -68,10 +68,19 @@ something else.
 the NEC codes of older TCL sets or of TCL Roku TV. IR Blaster has no such buttons for them by
 itself; take them from `TVs/TCL/TCL_65C635K.ir` in Flipper-IRDB and add them as raw signals.
 
+`7` goes to the next remote at once; hold it for the whole list. The list is made of the names that the
+remotes have in IR Blaster:
+
+- *TV: Bedroom* and *TV: Living room* are one line, *TV*, with the rooms behind it;
+- remotes of the same name are one remote: a key sends the codes of all of them, 0.3 s apart, and the
+  one the phone is aimed at obeys. Good for two air conditioners; do not do it with televisions, a key
+  held down is slow then and one of ours missed presses.
+
 **Midea air conditioners** with a 48-bit remote get the whole state with every button: on or off,
 degrees, mode, speed. A recorded `TEMP+` is always the same degrees, and a recorded `POWER` always
 turns it off. *Remote* knows such a recording by its checksum and builds the signals itself. It keeps
-the state on the phone and shows it at the bottom. If the conditioner was changed by another remote, press
+the state on the phone and shows it at the bottom. `1` always turns on and `9` always turns off; a
+conditioner with a plain on / off button is switched over by either of them. If the conditioner was changed by another remote, press
 any key: it gets everything the phone shows.
 
 ## A Mac by the phone's keys
