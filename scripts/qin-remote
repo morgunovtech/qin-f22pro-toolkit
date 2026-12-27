@@ -21,6 +21,7 @@ AIR='UP WARMER warmer|DOWN COLDER colder|OK MODE mode|* FOLLOW follow me|# VENT 
 MIDEA='UP WARMER warmer|DOWN COLDER colder|OK MODE mode|1 POWER on / off|2 MODE mode|3 FAN fan speed|4 SWING swing|5 SLEEP sleep|8 LIGHT light'
 MODES=(cool dry auto heat fan); SPEEDS=(auto low medium high); ASLEEP='sleep'; OFF='off'
 TV_HELP='Arrows, OK, Back: the TV menu'; AUDIO_HELP='Up, down: volume. OK: mute'; AIR_HELP='Up, down: temperature. OK: mode'
+TVS='TVs'; AIRS='Air conditioners'; ALL_OF_THEM='Back: all remotes'
 OTHER='another remote'; EXIT='exit'; CHOOSE='Which remote?'; NONE='This remote has no such key'
 NO_ROOT='Termux has no root: Magisk, Superuser, switch Termux on.'
 NO_REMOTES='No remote yet. Add one in the app IR Blaster: Remotes, Add.'
@@ -32,6 +33,7 @@ AIR='UP WARMER теплее|DOWN COLDER холоднее|OK MODE режим|* FO
 MIDEA='UP WARMER теплее|DOWN COLDER холоднее|OK MODE режим|1 POWER вкл/выкл|2 MODE режим|3 FAN обороты|4 SWING жалюзи|5 SLEEP сон|8 LIGHT подсветка'
 MODES=(холод осушение авто тепло вентилятор); SPEEDS=(авто мало средне много); ASLEEP='сон'; OFF='выключен'
 TV_HELP='Стрелки, OK, Назад: меню ТВ'; AUDIO_HELP='Вверх, вниз: звук. OK: тишина'; AIR_HELP='Вверх, вниз: градусы. OK: режим'
+TVS='Телевизоры'; AIRS='Кондиционеры'; ALL_OF_THEM='Назад: все пульты'
 OTHER='другой пульт'; EXIT='выход'; CHOOSE='Какой пульт?'; NONE='На этом пульте такой кнопки нет'
 NO_ROOT='У Termux нет прав root: Magisk, Superuser, включить Termux.'
 NO_REMOTES='Пультов ещё нет. Добавьте в приложении IR Blaster: Пульты, Добавить.'
@@ -178,14 +180,30 @@ draw() {
   printf '  0  %s\n' "$EXIT"; ROW=$((ROW+3))
   [ "$KIND" != MIDEA ] || say "$(midea_says)"
 }
-# The list of remotes, on the same keys.
+# The list of remotes, on the same keys. Two televisions or more are one line of it, and so are air conditioners.
+# open_list [KIND] — the whole list, or what is behind that line. The remote in use is under the cursor.
+open_list() {
+  local i row name
+  LIST=1; ONLY=$1; ROWS=(); LABELS=(); at=0
+  for i in "${!NUMBERS[@]}"; do
+    row=${NUMBERS[i]}; name=${NAMES[i]}
+    if [ -n "$ONLY" ]; then [ "${KINDS[i]}" = "$ONLY" ] || continue
+    elif [ -n "${TITLES[${KINDS[i]}]}" ] && [ "$(grep -cx "${KINDS[i]}" <<< "$(printf '%s\n' "${KINDS[@]}")")" -gt 1 ]; then
+      row=${KINDS[i]}; name=${TITLES[$row]}
+    fi
+    [[ " ${ROWS[*]} " == *" $row "* ]] || { ROWS+=("$row"); LABELS+=("$name"); }
+    [ "${NUMBERS[i]}" != "$NOW" ] || for at in "${!ROWS[@]}"; do [ "${ROWS[at]}" != "$row" ] || break; done
+  done
+  draw_list
+}
 draw_list() {
   local i
-  clear; printf '\033[?25l\n  %s\n\n' "$CHOOSE"
-  for i in "${!NUMBERS[@]}"; do
-    if [ "$i" = "$at" ]; then printf '  \033[7m %s  %s \033[0m\n' $((i+1)) "${NAMES[i]}"; else printf '   %s  %s\n' $((i+1)) "${NAMES[i]}"; fi
+  clear; printf '\033[?25l\n  %s\n\n' "${TITLES[${ONLY:-none}]:-$CHOOSE}"
+  for i in "${!ROWS[@]}"; do
+    if [ "$i" = "$at" ]; then printf '  \033[7m %s  %s \033[0m\n' $((i+1)) "${LABELS[i]}"; else printf '   %s  %s\n' $((i+1)) "${LABELS[i]}"; fi
   done
   printf '\n   0  %s\n' "$EXIT"
+  [ -z "$ONLY" ] || printf '\n  %s\n' "$ALL_OF_THEM"
 }
 redraw() { if [ -n "$LIST" ]; then draw_list; else draw; fi; }
 
@@ -217,8 +235,9 @@ root -c "$SYS/cat '$APP' > '$TMP/list'"; ALL=$(remotes < "$TMP/list")
 # The Mac is not infrared: an app of ours is a keyboard for it over Bluetooth (mac-remote).
 [[ $(root -c "$SYS/cmd package list packages $MAC_APP") != *"package:$MAC_APP"* ]] || ALL+=${ALL:+$'\n'}$'mac\tMAC\tMac\t-\t-'
 [ -n "$ALL" ] || stop "$NO_REMOTES"
-declare -A CODES SENDS SAY AGAIN
+declare -A CODES SENDS SAY AGAIN; declare -A TITLES=([TV]=$TVS [AIR]=$AIRS)
 mapfile -t NUMBERS < <(cut -f1 <<< "$ALL" | uniq)
+mapfile -t KINDS < <(cut -f1,2 <<< "$ALL" | uniq | cut -f2)
 mapfile -t NAMES < <(cut -f1,3 <<< "$ALL" | uniq | cut -f2)
 [ -n "$CPUSET" ] || CPUSET=/proc/$(root -c "$SYS/pidof com.termux")/cpuset
 mkfifo "$TMP/keys"; exec 9<> "$TMP/keys"
@@ -229,8 +248,8 @@ KEYS=$(root -c "n=\$($SYS/grep -l mtk-kpd $INPUT/event*/device/name) && n=\${n%/
 at=0; LIST=1; last=$(cat "$LAST" 2>/dev/null)
 for i in "${!NUMBERS[@]}"; do [ "${NAMES[i]}" != "$last" ] || { at=$i; LIST=''; }; done
 [ ${#NUMBERS[@]} -gt 1 ] || [ "${NUMBERS[0]}" = mac ] || LIST=''
-[ -n "$LIST" ] || use "${NUMBERS[at]}"
-redraw; size=$(stty size); full=${size% *}; HELD=''; wait=0.5; since=0
+if [ -n "$LIST" ]; then open_list; else use "${NUMBERS[at]}"; draw; fi
+size=$(stty size); full=${size% *}; HELD=''; wait=0.5; since=0
 while :; do
   # A key held down is sent again and again, the first time after a longer wait.
   if key "$wait"; then
@@ -249,15 +268,20 @@ while :; do
   [ "$K" != 0 ] || { clear; exit 0; }
   if [ -n "$LIST" ]; then
     case $K in
-      UP) at=$(( (at+${#NUMBERS[@]}-1)%${#NUMBERS[@]} )); draw_list; continue;; DOWN) at=$(( (at+1)%${#NUMBERS[@]} )); draw_list; continue;;
-      OK) ;; BACK) [ -n "$NOW" ] || continue; for i in "${!NUMBERS[@]}"; do [ "${NUMBERS[i]}" != "$NOW" ] || at=$i; done;;
-      [1-9]) [ "$K" -le ${#NUMBERS[@]} ] || continue; at=$((K-1));; *) continue;;
+      UP) at=$(( (at+${#ROWS[@]}-1)%${#ROWS[@]} )); draw_list; continue;; DOWN) at=$(( (at+1)%${#ROWS[@]} )); draw_list; continue;;
+      OK) ;; BACK) if [ -n "$ONLY" ]; then i=$ONLY; open_list; for at in "${!ROWS[@]}"; do [ "${ROWS[at]}" != "$i" ] || break; done; draw_list
+        elif [ -n "$NOW" ]; then LIST=''; draw; fi; continue;;
+      [1-9]) [ "$K" -le ${#ROWS[@]} ] || continue; at=$((K-1));; *) continue;;
     esac
-    if [ "${NUMBERS[at]}" = mac ]; then root -c "$SYS/am start -n $MAC_APP/.Remote" >/dev/null; draw_list; continue; fi
-    LIST=''; use "${NUMBERS[at]}"; draw; continue
+    case ${ROWS[at]} in
+      mac) root -c "$SYS/am start -n $MAC_APP/.Remote" >/dev/null; draw_list;;
+      TV|AIR) open_list "${ROWS[at]}";;
+      *) LIST=''; use "${ROWS[at]}"; draw;;
+    esac
+    continue
   fi
   case $K in
-    7) [ ${#NUMBERS[@]} -lt 2 ] || { LIST=1; draw_list; }; continue;;
+    7) [ ${#NUMBERS[@]} -lt 2 ] || open_list; continue;;
     UP|DOWN|LEFT|RIGHT|OK|BACK|'*'|'#'|[1-9]) ;; *) continue;;
   esac
   [ -z "${AGAIN[$K]}" ] || { [ "$HELD" = "$K" ] || since=$SECONDS; HELD=$K; }

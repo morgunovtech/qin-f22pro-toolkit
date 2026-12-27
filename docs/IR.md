@@ -48,6 +48,8 @@ built-in database by the model number on the back of the set.
 *Remote* on the start screen (`qin-remote`, needs root) reads the remotes you have in IR
 Blaster and sends their codes itself. It shows a remote when it finds these buttons in it:
 
+Two televisions or more are one line of the list, *TVs*; so are air conditioners.
+
 | Kind | Buttons it needs | Signals it can send |
 |---|---|---|
 | TV | `UP`, `DOWN`, `OK` | NEC (`code` without a protocol, or `nec`), Sony 12, 15 and 20 bits, recorded (raw) |
