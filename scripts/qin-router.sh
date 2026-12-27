@@ -221,13 +221,14 @@ plane() { cmd connectivity airplane-mode "$1" >/dev/null 2>&1; }
 say() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"; [ "$(wc -l < "$LOG")" -lt 2000 ] || { tail -n 1000 "$LOG" > "$LOG.new" && mv "$LOG.new" "$LOG"; }; }
 
 on() {
-  # The way and the source are chosen anew only after `off`. After a restart, or when it stopped by itself, they are those from
-  # before: a Wi-Fi may be gone at this very moment, and that must not bring the SIM card in.
-  old=$(cat "$VIA" "$SRC" 2>/dev/null)
+  # The way and the source are chosen after `off`. After a restart, or when it stopped by itself, they are those from before: a
+  # Wi-Fi may be gone at this very moment, and that must not bring the SIM card in. By hand in a Wi-Fi it is always the Wi-Fi.
+  old=$(cat "$VIA" "$SRC" 2>/dev/null | tr '\n' ' ')
   [ -e "$ON" ] || rm -f "$VIA" "$SRC"
-  new=$(via); echo "$new" > "$VIA"; new=$(src); echo "$new" > "$SRC"
-  # Another way, as after an update: nobody may be on the hotspot while there is no fence.
-  [ -z "$old" ] || [ "$old" = "$(cat "$VIA" "$SRC")" ] || { ap_stop || return 1; unfence; }
+  nvia=$(via); nsrc=$(src); [ "$1" = again ] || ! joined || nsrc=wifi
+  # Another way, as after an update: nobody may be on the hotspot while there is no fence. Written down only when that is done.
+  [ -z "$old" ] || [ "$old" = "$nvia $nsrc " ] || { ap_stop || return 1; unfence; }
+  echo "$nvia" > "$VIA"; echo "$nsrc" > "$SRC"
   if [ ! -e "$D/was" ]; then echo "$(get airplane_mode_on) $(get mobile_data) $(tun >/dev/null && echo 1 || echo 0) $(cat "$FWD") $(get wifi_on)" > "$D/was"; fi
   : > "$ON"
   fence
@@ -342,7 +343,7 @@ status() {
 
 boot() {
   until [ "$(getprop sys.boot_completed)" = 1 ] && [ "$(getprop sys.user.0.ce_available)" = true ]; do sleep 2; done
-  [ ! -e "$ON" ] || on
+  [ ! -e "$ON" ] || on again
 }
 
 # Android's sh keeps its own 9 from the commands it runs, so flock gets a copy; the lock is the same.
