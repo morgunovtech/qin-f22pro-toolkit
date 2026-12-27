@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.8.0] — 2026-12-28
+
+### Added
+- Digits held down on Android's home screen: 1 the torch, 2 the remote, 3 the Wi-Fi router, without opening Termux first.
+  The file `/data/adb/qin-start/keys` changes them.
+
 ## [2.7.0] — 2026-12-27
 
 ### Added

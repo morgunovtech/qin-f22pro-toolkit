@@ -37,6 +37,7 @@ install() {
       [ $ROOTED = 0 ] || { put scripts/qin-remote qin-remote && ok "remote on the phone's keys: the command qin-remote"; }
       [ $ROOTED = 0 ] || usb_on
       [ $ROOTED = 0 ] || router_on
+      [ $ROOTED = 0 ] || keys_on
     fi
     if [ $WANT_DNS = 1 ]; then dns_on; fi
   fi
@@ -116,6 +117,29 @@ router_on() {
 EOF
 }
 
+# keys_on — digits held down on the home screen. The one that runs is replaced at once, without a restart of the phone.
+keys_on() {
+  to_boot scripts/qin-keys.sh || { bad "digits held down: $got"; return 1; }
+  got=$(root <<'EOF'
+pkill -f service.d/qin-keys.sh
+setsid sh /data/adb/service.d/qin-keys.sh >/dev/null 2>&1 </dev/null &
+sleep 1; pgrep -f service.d/qin-keys.sh >/dev/null && echo runs
+EOF
+)
+  [ "$(printf '%s\n' "$got" | tail -1)" = runs ] && ok "hold a digit on the home screen: 1 torch, 2 remote, 3 router" || { bad "digits held down: $got"; return 1; }
+}
+
+keys_off() {
+  [ $ROOTED = 1 ] || return 0
+  got=$(root <<'EOF'
+F=/data/adb/service.d/qin-keys.sh; rm -f $F /data/adb/qin-start/keys
+pkill -f service.d/qin-keys.sh
+[ -e $F ] || echo gone
+EOF
+)
+  [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "a digit held down does nothing of ours" || { bad "digits held down are still there: $got"; return 1; }
+}
+
 # router_off — switches it off first: that puts back airplane mode, mobile data and the rules of the network.
 router_off() {
   [ $ROOTED = 1 ] || return 0
@@ -131,7 +155,7 @@ EOF
 uninstall() {
   echo "== uninstall"; find_root
   may_remove || { finish; return; }
-  dns_back; usb_off; router_off
+  dns_back; usb_off; router_off; keys_off
   if [ -n "$(version_of com.termux)" ]; then
     # A remote that is open now would go on sending without its file.
     [ "$(echo "/system/bin/pkill -f $U/usr/bin/qin-remote; rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $U/usr/bin/qin-usb $U/usr/bin/qin-router $KEEP/remote $KEEP/remote.air.*; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"

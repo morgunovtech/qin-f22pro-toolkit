@@ -85,6 +85,14 @@ changed. By hand:
 adb shell "su -c 'sh /data/adb/service.d/qin-router.sh off; rm -r /data/adb/service.d/qin-router.sh /data/adb/qin-router'"
 ```
 
+## Digits held down
+
+`uninstall.sh` takes them away. By hand:
+
+```sh
+adb shell "su -c 'rm -f /data/adb/service.d/qin-keys.sh /data/adb/qin-start/keys; reboot'"
+```
+
 ## IR remotes and macros
 
 Remotes and macros live in the IR Blaster app's own data. Remove a remote

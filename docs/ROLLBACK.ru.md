@@ -85,6 +85,14 @@ adb shell su -c 'rm -r /data/adb/qin-usb'
 adb shell "su -c 'sh /data/adb/service.d/qin-router.sh off; rm -r /data/adb/service.d/qin-router.sh /data/adb/qin-router'"
 ```
 
+## Долгое нажатие цифр
+
+`uninstall.sh` убирает его сам. Вручную:
+
+```sh
+adb shell "su -c 'rm -f /data/adb/service.d/qin-keys.sh /data/adb/qin-start/keys; reboot'"
+```
+
 ## ИК-пульты и макросы
 
 Пульты и макросы хранятся в данных приложения IR Blaster. Удалите пульт
