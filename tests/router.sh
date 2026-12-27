@@ -4,6 +4,7 @@
 
 # --- the Wi-Fi router: its rules are kept in files here, one line a rule, as iptables and ip would keep them
 Q=$W/rt; mkdir -p "$Q"/data/{adb/qin-router,data/org.amnezia.awg/files,misc/apexdata/com.android.wifi} "$Q"/sys/{power,class/net/ap0} "$Q"/proc/{1,sys/net/ipv4,sys/net/ipv6/conf/ap0}
+echo up > "$Q/sys/class/net/ap0/operstate"
 : > "$Q/data/data/org.amnezia.awg/files/home.conf"; echo '100.0 1' > "$Q/proc/uptime"; echo 0 > "$Q/proc/sys/net/ipv6/conf/ap0/disable_ipv6"; : > "$Q/rules"; : > "$Q/set"; : > "$Q/did"
 cat > "$Q/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml" <<'XML'
 <string name="WifiSsid">&quot;Tom &amp; Co&quot;</string>
@@ -27,10 +28,10 @@ qs cmd 'echo "cmd $*" >> $Q/did; case $2 in start-softap) grep -c . $Q/rules > $
 qs am 'case $* in *_UP*) mkdir -p $Q/sys/class/net/tun0/statistics; echo 0 > $Q/sys/class/net/tun0/statistics/rx_packets; echo "vpn up" >> $Q/did;; *_DOWN*) rm -rf $Q/sys/class/net/tun0; echo "vpn down" >> $Q/did;; esac'
 qs ping 'echo "asked $2" >> $Q/did; case $2 in tun*) [ ! -e $Q/novpn ];; *) [ ! -e $Q/nosim ];; esac'
 qs settings 'case $3 in airplane_mode_on) echo 1;; *) echo 0;; esac'; qs svc 'echo "svc $*" >> $Q/did'; qs getprop ''; qs flock ''
-# Each sleep between two looks of the watch is one line of $Q/life: what happens to the phone meanwhile. After the last one it is switched off.
-qs sleep 'case $1 in 5) ;; *) exit 0;; esac; echo "slept $1" >> $Q/did; [ -s $Q/life ] || { rm -f $Q/data/adb/qin-router/on; exit 0; }; c=$(head -1 $Q/life); sed 1d $Q/life > $Q/r; cp $Q/r $Q/life; cd $Q; eval "$c"'
-router() { PATH=$Q/bin:$PATH QIN_ROUTER_ROOT=$Q QIN_NO_WATCH=1 sh scripts/qin-router.sh "$@"; }
-life() { : > "$Q/did"; rm -f "$Q/data/adb/qin-router/log"; printf '%s\n' "$@" > "$Q/life"; router watch; : > "$Q/data/adb/qin-router/on"; }
+# Each rest between two looks of the watch, five sleeps, is one line of $Q/life: what happens to the phone in its first sleep. After the last one it is switched off.
+qs sleep '[ "$1" = 1.0 ] || exit 0; echo slept >> $Q/did; n=$(($(cat $Q/tick)+1)); echo $n > $Q/tick; [ $((n%5)) = 1 ] || exit 0; [ -s $Q/life ] || { rm -f $Q/data/adb/qin-router/on; exit 0; }; c=$(head -1 $Q/life); sed 1d $Q/life > $Q/r; cp $Q/r $Q/life; cd $Q; eval "$c"'
+router() { PATH=$Q/bin:$PATH QIN_ROUTER_ROOT=$Q QIN_NO_WATCH=1 QIN_ROUTER_STEP=1.0 sh scripts/qin-router.sh "$@"; }
+life() { : > "$Q/did"; echo 0 > "$Q/tick"; rm -f "$Q/data/adb/qin-router/log"; printf '%s\n' "$@" > "$Q/life"; router watch; : > "$Q/data/adb/qin-router/on"; }
 log() { router log | cut -d' ' -f3- | tr '\n' ','; }
 is "router: off at first; the name as the owner wrote it" "$(router status) $(router name)" "off Tom & Co"
 router on; is "router: on, with the password as it is" "$(grep -c "^cmd wifi start-softap Tom & Co wpa2 a<b c'd1 -b 2$" "$Q/did") $(cut -d' ' -f1 "$Q/data/adb/qin-router/was")" "1 1"
@@ -47,6 +48,10 @@ rmdir "$Q/proc/$$"; is "router: nobody watches it: said" "$(router status)" dead
 is "router: the hotspot is not left waiting while the operator is silent" "$(life ': > nosim; : > novpn' true true 'rm ap' true; grep -c start-softap "$Q/did"; rm "$Q/nosim" "$Q/novpn")" 1
 life 'rm ap; echo 107.0 1 > proc/uptime' 'echo 113.0 1 > proc/uptime'
 is "router: the hotspot fell: put up again, with the time" "$(log)" "lost: hotspot,back after 6 s: hotspot,"
+life 'rm ap; echo down > sys/class/net/ap0/operstate'; echo up > "$Q/sys/class/net/ap0/operstate"
+is "router: it is seen in a second, not at the next look" "$(sed '/start-softap/q' "$Q/did" | grep -c slept)" 1
+life 'rm ap; echo down > sys/class/net/ap0/operstate' 'rm ap'; echo up > "$Q/sys/class/net/ap0/operstate"
+is "router: it fell again at once: put up again at once" "$(grep -c start-softap "$Q/did")" 2
 life 'rm -r sys/class/net/tun0; echo 200.0 1 > proc/uptime' 'echo 206.0 1 > proc/uptime'
 is "router: the VPN is gone: connected again" "$(log) $(grep -c 'vpn up' "$Q/did")" "lost: vpn,back after 6 s: vpn, 1"
 life ': > novpn' true true true true true 'rm novpn'

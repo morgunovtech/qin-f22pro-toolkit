@@ -22,7 +22,7 @@ CONF=$R/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml
 NETS=$R/sys/class/net
 VPN=org.amnezia.awg
 AP=$(getprop wifi.tethering.interface); AP=${AP:-ap0}
-STEP=${QIN_ROUTER_STEP:-5}   # seconds between two looks of the watch
+STEP=${QIN_ROUTER_STEP:-1}   # seconds; five of them between two looks of the watch
 VIA=$D/via
 T=5100                       # our table of routes; our rules come before Android's, which start at 10000
 
@@ -167,6 +167,12 @@ off() {
   say off
 }
 
+# rest — till the next look. The hotspot is seen every second, for nothing: in seven seconds without it an iPhone is gone to
+# another network it knows, in four it is not. One that has just come up is looked at in a second too; one that did not, in its turn.
+rest() { k=0; while [ $k -lt 5 ]; do k=$((k+1)); sleep "$STEP"; if [ $a = up ]; then air || return 0; else ! ap_up || return 0; fi; done; }
+# air — the hotspot is on the air. Without a new process; a fallen one keeps its interface for a while, "down".
+air() { o=''; { read -r o < "$NETS/$AP/operstate"; } 2>/dev/null; [ "$o" = up ]; }
+
 # watch — every few seconds: is each part there, and does a packet come back? What is gone is put up again, the gentle way first.
 watch() {
   echo $$ > "$D/pid"; noap=0; bad=0; since=0; what=''; rx=''
@@ -177,7 +183,7 @@ watch() {
     if ap_up; then noap=0; else noap=$((noap+1)); a=down; w=hotspot; fi
     # Each part has its own count of looks: one that fell must not wait for the other's turn.
     # The hotspot first: a look at a network that is silent takes seconds.
-    [ $((noap%4)) != 1 ] || { cmd wifi stop-softap; sleep 1; ap_start; } >/dev/null 2>&1
+    [ $((noap%4)) != 1 ] || { cmd wifi stop-softap; ! air || sleep 1; ap_start; ! ap_up || noap=0; } >/dev/null 2>&1
     if gate && out_ok; then bad=0
     elif direct; then n=down; w="$w net"
     elif net_ok; then v=down; w="$w vpn"
@@ -192,7 +198,7 @@ watch() {
     fi
     exec 9>&-
     # Every packet wakes the modem. With nobody on the hotspot it is asked now and then; the hotspot itself is seen for nothing.
-    j=0; while sleep "$STEP"; j=$((j+1)); [ -z "$w" ] && [ $j -lt 6 ] && ap_up && [ "$(clients)" = 0 ]; do :; done
+    j=0; while rest; j=$((j+1)); [ -z "$w" ] && [ $j -lt 6 ] && ap_up && [ "$(clients)" = 0 ]; do :; done
   done
 }
 
