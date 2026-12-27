@@ -13,6 +13,7 @@ PHONE=$'The phone has the disk:\n  the folder USB, %s free.'; UNREAD=$'The phone
 GIVE='Give to the computer'; TAKE='Switch off'; FORCE='Take without ejecting'; BOOT='Boot image (ISO)'; KEEP='Exit, leave it on'; WHICH='Which image?'
 NO_ROOT=$'Termux has no root: Magisk,\n  Superuser, switch Termux on.'; NO_FILE=$'qin-usb.sh is not on the phone:\n  run install.sh again.'
 BUSY=$'A file of the disk is open\n  on the phone. Close it.'; FOLDER=$'There are files in the folder\n  USB: move them elsewhere.'; FAILED='It did not work:'
+NO_USB=$'The disk is free again, but\n  the usual USB is not back.'; AGAIN='Try again'
 case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
 TITLE='Флешка'; EXIT='Выход'; WAIT='Секунду...'
 NEW=$'Диска ещё нет. Какой размер?\n  Место на телефоне\n  займётся сразу.'; GB='ГБ'; NO_ROOM=$'Для диска нет места:\n  нужно 8 ГБ свободных.'
@@ -20,7 +21,8 @@ WAITING=$'Подключите кабель\n  к компьютеру.'; COMPUT
 PHONE=$'Диск у телефона:\n  папка USB, свободно %s.'; UNREAD=$'Телефон не читает этот диск.\n  Компьютер, может, прочтёт.'
 GIVE='Отдать компьютеру'; TAKE='Выключить'; FORCE='Забрать без извлечения'; BOOT='Образ для загрузки (ISO)'; KEEP='Выйти, не выключая'; WHICH='Какой образ?'
 NO_ROOT=$'У Termux нет прав root: Magisk,\n  Superuser, включить Termux.'; NO_FILE=$'На телефоне нет qin-usb.sh:\n  запустите install.sh ещё раз.'
-BUSY=$'На телефоне открыт файл\n  с диска. Закройте его.'; FOLDER=$'В папке USB есть файлы:\n  перенесите их.'; FAILED='Не получилось:';;
+BUSY=$'На телефоне открыт файл\n  с диска. Закройте его.'; FOLDER=$'В папке USB есть файлы:\n  перенесите их.'; FAILED='Не получилось:'
+NO_USB=$'Диск уже не у компьютера, но\n  обычный USB не вернулся.'; AGAIN='Ещё раз';;
 esac
 
 trap 'stty echo 2>/dev/null; printf "\033[?25h"' EXIT; trap 'exit 0' HUP TERM INT
@@ -49,6 +51,7 @@ look() {
     waiting) TEXT=$WAITING; ITEMS=("$KEEP" "$TAKE"); ACTS=(keep off);;
     computer) TEXT=$COMPUTER; ITEMS=("$KEEP" "$FORCE"); ACTS=(keep off);;
     'phone '*) TEXT=${PHONE/\%s/${now#phone }}; ITEMS=("$GIVE"); ACTS=(on);;
+    nousb) TEXT=$NO_USB; ITEMS=("$AGAIN"); ACTS=(off);;
     unread) TEXT=$UNREAD; ITEMS=("$GIVE"); ACTS=(on);;
     *) TEXT="$FAILED"$'\n  '"$now";;
   esac

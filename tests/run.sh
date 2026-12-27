@@ -195,9 +195,11 @@ usb on; echo configured > "$UR/sys/class/udc/musb-hdrc/state"; usb leave; is "us
 usb on; rmdir "$UM"; usb off; is "usb: the folder was deleted meanwhile: made again" "$(back && echo back)" back
 usb on; : > "$UR/bad"; is "usb: formatted so that the phone cannot read it: still switched off" "$(usb off && echo off) $(links)$(cat "$UL/file") $(usb status) $(usb off && echo off)" "off ffs.mtp  unread off"
 # A set of functions that init does not know, and a bus that does not come up. Without the waits: a sleep of its own.
-usb_new; mkdir "$W/fast"; printf '#!/bin/sh\n' > "$W/fast/sleep"; chmod +x "$W/fast/sleep"; export USBCFG=mtp,adb; usb on; echo > "$UG/UDC"; chmod 444 "$UG/UDC"
-is "usb: the usual USB does not come up: said, and the mode stays on" "$(PATH=$W/fast:$PATH usb off) $([ -e "$UR/data/adb/qin-usb/on" ] && echo on)" "the usual USB did not come back on"
-chmod 644 "$UG/UDC"; usb off; is "usb: the next time it does" "$(back && echo back) $(cat "$UG/idProduct" "$UG/UDC" | tr '\n' ' ')" "back 0x2026 musb-hdrc "; unset USBCFG
+usb_new; mkdir "$W/fast"; printf '#!/bin/sh\n' > "$W/fast/sleep"; chmod +x "$W/fast/sleep"; export USBCFG=mtp,adb
+bus_dead() { echo > "$UG/UDC"; chmod 444 "$UG/UDC"; PATH=$W/fast:$PATH usb off; chmod 644 "$UG/UDC"; }
+usb on; is "usb: the usual USB does not come up: said" "$(bus_dead) $(usb status)" "the usual USB did not come back nousb"
+usb off; is "usb: the next time it does" "$(back && echo back) $(cat "$UG/idProduct" "$UG/UDC" | tr '\n' ' ')$(usb status | cut -d' ' -f1)" "back 0x2026 musb-hdrc phone"
+usb on; bus_dead >/dev/null; usb on; is "usb: or the disk is given again first" "$(usb status)" computer; usb off; is "usb: and the usual USB is still known" "$(back && echo back)" back; unset USBCFG
 usb_new; usb boot; : > "$UR/open"; is "usb: a file open on the phone: not given" "$(usb on) $(links)$(cat "$UL/file")" "busy ffs.mtp "
 usb_new; usb boot; : > "$UR/held"; is "usb: held in a view of its own: not given" "$(usb on) $(links)$(cat "$UL/file")" "busy ffs.mtp "
 usb_new; echo 8 > "$UR/fsck"; usb boot; is "usb: a disk that the check could not repair is only read" "$(grep -c ' ro,' "$UR/proc/mounts")" 1
@@ -209,6 +211,13 @@ is "usb: an image without a boot sector is a CD, read-only" "$(cat "$UL/cdrom")$
 is "usb: one with a boot sector is a disk, read-only" "$(cat "$UL/cdrom")$(cat "$UL/ro")" 01; usb off
 is "usb: after it the disk is writable again" "$(cat "$UL/cdrom")$(cat "$UL/ro")" 00
 is "usb: in all of this both sides never had the disk" "$([ -e "$UR/both" ] || echo never)" never
+
+# uninstall: it speaks of the folder USB only while the disk is there; the second run knows no more than that
+gone() { sed -n '/^F=.*qin-usb.sh; D=/,/^EOF/p' scripts/qin.sh | sed "\$d; s#^F=.*#F=$W/gone/f; D=$W/gone/d; M=$W/gone/m#" | sh; }
+mkdir -p "$W/gone/d"; : > "$W/gone/d/stick.img"; echo exit > "$W/gone/f"; echo 'loop /data/media/0/USB vfat' > "$W/gone/m"
+is "uninstall: the disk is in the folder USB" "$(gone)" disk
+: > "$W/gone/m"; echo exit > "$W/gone/f"; is "uninstall: the phone cannot read the disk, and again without the script" "$(gone) $(gone) $(ls "$W/gone/d")" "away away stick.img"
+rm "$W/gone/d/stick.img"; is "uninstall: there was no disk" "$(gone) $(ls "$W/gone")" "gone m"
 
 # --- its screen: opened, it gives the disk; the first line of a computer that works is not the one that cuts it off
 cp scripts/qin-usb "$W/t/"
@@ -224,7 +233,7 @@ screen 2 >/dev/null; is "qin-usb: 2 takes it back" "$(back && echo back)" back
 echo 'not attached' > "$UR/sys/class/udc/musb-hdrc/state"; screen $'\n' >/dev/null; is "qin-usb: OK pressed twice before the computer came leaves it on" "$(usb status)" waiting
 usb off; screen 0 >/dev/null; is "qin-usb: Exit before the computer came switches it off" "$(back && echo back)" back
 usb_new; mv "$UI" "$UI.away"; is "qin-usb: a boot image can be given without a disk" "$(screen 0 | grep -o 'Boot image' | sort -u)" "Boot image"; mv "$UI.away" "$UI"
-is "qin-usb: lines fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c 'getprop() { :; }; . <(sed -n "/^TITLE/,/;;$/p" scripts/qin-usb | sed "s/^case.*/case \$QT_LANG in ru*)/; \$s/\$/ esac/"); for v in NEW NO_ROOM WAITING COMPUTER PHONE UNREAD GIVE TAKE FORCE BOOT KEEP NO_ROOT NO_FILE BUSY FOLDER; do printf "%s\n" "${!v}"; done | while IFS= read -r x; do [ ${#x} -le 32 ] || echo "$x"; done'; done)" ""
+is "qin-usb: lines fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c 'getprop() { :; }; . <(sed -n "/^TITLE/,/;;$/p" scripts/qin-usb | sed "s/^case.*/case \$QT_LANG in ru*)/; \$s/\$/ esac/"); for v in NEW NO_ROOM WAITING COMPUTER PHONE UNREAD GIVE TAKE FORCE BOOT KEEP NO_ROOT NO_FILE BUSY FOLDER NO_USB AGAIN; do printf "%s\n" "${!v}"; done | while IFS= read -r x; do [ ${#x} -le 32 ] || echo "$x"; done'; done)" ""
 stub su 'exit 0'; stub getprop 'echo en-US'
 
 # --- qt: driven key by key, as from the phone. UP, DOWN, ESC: what its arrows and Back send.

@@ -87,11 +87,10 @@ usb_on() {
 usb_off() {
   [ $ROOTED = 1 ] || return 0
   got=$(root <<'EOF'
-F=/data/adb/service.d/qin-usb.sh; D=/data/adb/qin-usb
+F=/data/adb/service.d/qin-usb.sh; D=/data/adb/qin-usb; M=/proc/mounts
 [ ! -f $F ] || sh $F off || { echo "it did not switch off"; exit 1; }
-[ "$(sh $F status 2>/dev/null)" != unread ] || r=unread
 rm -f $F; [ ! -e $F ] || exit 1
-[ ! -f $D/stick.img ] || { echo "${r:-disk}"; exit; }
+[ ! -f $D/stick.img ] || { grep -q " /data/media/0/USB " $M && echo disk || echo away; exit; }
 rm -rf $D; echo gone
 EOF
 )
@@ -99,8 +98,9 @@ EOF
     gone) ok "the USB stick is gone";;
     disk) ok "the USB stick is gone from the menu"
       note "its disk stays, with your files: until the phone restarts they are in the folder USB. To delete the disk after that: adb shell su -c 'rm -r /data/adb/qin-usb'";;
-    unread) ok "the USB stick is gone from the menu"
-      note "its disk stays, and the phone cannot read it: your files are only on it. To get them, run install.sh again and give the disk to a computer; delete /data/adb/qin-usb only after that";;
+    # The phone cannot read it, or this is the second run and nobody shows it any more: nothing here may offer to delete it.
+    away) ok "the USB stick is gone from the menu"
+      note "its disk stays, and your files are only on it, not in the folder USB. To get them, run install.sh again and choose USB stick; if the phone cannot read the disk, a computer may";;
     *) bad "the USB stick is still there: $got"; return 1;;
   esac
 }

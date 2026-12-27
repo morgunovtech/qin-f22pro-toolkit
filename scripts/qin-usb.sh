@@ -2,8 +2,8 @@
 # qin-usb.sh — the phone as a USB stick: a disk that any computer can write to. Runs ON THE PHONE as root; the screen for it
 # is qin-usb. Magisk runs it at boot from /data/adb/service.d without a word: then the phone takes the disk.
 #
-#   status       none | phone FREE | unread | waiting | computer    no disk yet | on the phone, in the folder USB | the phone
-#                cannot read it | given away, no computer yet | a computer has it
+#   status       none | phone FREE | unread | nousb | waiting | computer    no disk yet | on the phone, in the folder USB | the phone
+#                cannot read it | free again, but the usual USB did not come back | given away, no computer yet | a computer has it
 #   on [IMAGE]   gives the disk to the computer; with IMAGE a boot image from the folder ISO, read-only
 #   off          takes it back, and the usual USB with it
 #   leave        the same, but only if no computer has come
@@ -98,11 +98,12 @@ free() {
 
 # usual — the USB the phone had before.
 usual() {
-  rm -f "$C"/f[0-9]
-  if factory; then setprop vendor.usb.clear 1; rm -f "$D/links"; return; fi
+  if factory; then rm -f "$C"/f[0-9]; setprop vendor.usb.clear 1; rm -f "$D/links"; return; fi
   # Another set of functions than the one from the factory: what was there is linked again.
-  [ -f "$D/links" ] || return 0
-  while read -r a b; do case $a in id) echo "$b" > "$G/idProduct";; *) ln -s "$G/functions/$b" "$C/$a";; esac; done < "$D/links"
+  if [ -f "$D/links" ]; then
+    rm -f "$C"/f[0-9]
+    while read -r a b; do case $a in id) echo "$b" > "$G/idProduct";; *) ln -s "$G/functions/$b" "$C/$a";; esac; done < "$D/links"
+  fi
   bind && rm -f "$D/links"
 }
 
@@ -136,7 +137,9 @@ on() {
 off() {
   if [ ! -e "$ON" ]; then
     [ -z "$(given)" ] || { echo "the computer still has the disk"; return 1; }
-    to_phone; return 0
+    to_phone
+    [ ! -f "$D/links" ] || { unbind; usual; } || { echo "the usual USB did not come back"; return 1; }
+    return 0
   fi
   # A computer may have locked the disk; without the bus it cannot.
   unbind; free; usual; back=$?
@@ -144,10 +147,9 @@ off() {
   [ -z "$(given)" ] || { echo "the disk is not free yet"; return 1; }
   echo 0 > "$LUN/ro"
   to_phone
-  echo qin-usb > "$R/sys/power/wake_unlock"
-  # The mode stays on, so the next "off" tries again: what was linked before is still written down.
+  rm -f "$ON"; echo qin-usb > "$R/sys/power/wake_unlock"
+  # What was linked before is still written down in "links": the next "off" tries again.
   [ $back = 0 ] || { echo "the usual USB did not come back"; return 1; }
-  rm -f "$ON"
 } 2>/dev/null
 
 # mine — the mode is still the one this watch was started for, not one switched on since.
@@ -174,6 +176,7 @@ watch() {
 
 status() {
   if [ -e "$ON" ]; then case $(state) in configured|suspended) echo computer;; *) echo waiting;; esac
+  elif [ -f "$D/links" ]; then echo nousb
   elif [ ! -f "$IMG" ]; then echo none
   elif mounted; then echo "phone $(df -h "$M" | awk 'NR==2 {print $4}')"
   else echo unread; fi
