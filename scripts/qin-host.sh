@@ -238,13 +238,15 @@ EOF
 # reload — a Termux that is open reads its settings again.
 reload() { adb shell am broadcast -a com.termux.app.reload_style com.termux </dev/null >/dev/null 2>&1; }
 
-# font on|off — bigger letters in Termux, unless the owner has chosen a size. Termux keeps the size in its memory and
+# font on|off — bigger letters in Termux, unless the owner has chosen a size. Ours that has become smaller, by a pinch of
+# two fingers, is set again, here and after every start of the phone (qin-start-boot.sh). Termux keeps the size in its memory and
 # writes it over the file, so it is closed first.
 FONT=32
 PREFS=${U%/files}/shared_prefs/com.termux_preferences.xml
 font() {
   got=$(termux <<EOF
-if [ $1 = on ]; then [ -e $KEEP/font-size ] || grep -q 'name="fontsize"' $PREFS 2>/dev/null || echo change
+n=\$(sed -n 's/.*"fontsize">\([0-9]*\)<.*/\1/p' $PREFS 2>/dev/null)
+if [ $1 = on ]; then if [ -e $KEEP/font-size ]; then [ "\${n:-$FONT}" -ge $FONT ] || echo change; else [ -n "\$n" ] || echo change; fi
 elif [ -e $KEEP/font-size ]; then if grep -q '"fontsize">$FONT<' $PREFS 2>/dev/null; then echo change; else rm $KEEP/font-size; fi; fi
 EOF
 )
@@ -254,6 +256,7 @@ EOF
 mkdir -p ${PREFS%/*} $KEEP || exit 1
 if [ $1 = off ]; then sed -i '/"fontsize">$FONT</d' $PREFS && rm $KEEP/font-size && echo changed; exit; fi
 grep -q '</map>' $PREFS 2>/dev/null || printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' '</map>' > $PREFS
+sed -i '/"fontsize"/d' $PREFS
 sed -i 's|</map>|<string name="fontsize">$FONT</string>\\
 </map>|' $PREFS && : > $KEEP/font-size && echo changed
 EOF

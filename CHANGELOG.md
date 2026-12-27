@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-27
+
+### Changed
+- `QIN_SHARED` is 3: the start screen, its script for the start of the phone and the
+  installer's size of letters have changed.
+
+### Fixed
+- The start screen fits above the T9 keyboard, which stays open when Termux has no root:
+  its first lines were out of sight.
+- Letters made smaller by an accidental pinch are 32 again after an install, and with
+  root after a restart of the phone. A larger size, or one chosen before the first install, stays.
+
 ## [2.2.0] — 2026-12-27
 
 ### Changed
