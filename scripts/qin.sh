@@ -81,8 +81,9 @@ uninstall() {
   may_remove || { finish; return; }
   dns_back
   if [ -n "$(version_of com.termux)" ]; then
-    [ "$(echo "rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $KEEP/remote; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
+    [ "$(echo "rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $KEEP/remote $KEEP/remote.air.*; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
   fi
+  [ -z "$(version_of tech.morgunov.qinmac)" ] || { adb uninstall tech.morgunov.qinmac </dev/null >/dev/null && ok "the app Mac is gone" || bad "the app Mac is still there"; }
   base_remove qt games
   echo "  The apps stay, with what you keep in them. To remove one: adb uninstall PACKAGE (config/apps.tsv)"
   finish

@@ -1,0 +1,221 @@
+package tech.morgunov.qinmac;
+
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHidDevice;
+import android.bluetooth.BluetoothHidDeviceAppSdpSettings;
+import android.bluetooth.BluetoothProfile;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.widget.TextView;
+import java.util.Locale;
+
+/**
+ * A Mac by the phone's own keys: over Bluetooth the phone is a keyboard. Nothing is installed on the Mac.
+ * A key goes down on the Mac when it does here and up when it is let go, so holding one repeats as on any keyboard.
+ */
+public class Remote extends Activity {
+    private static final int KEYBOARD = 1, MEDIA = 3;
+    /** A keyboard (a byte of modifiers, one key) and media keys (one 16-bit usage). A Mac remembers this from the day it was
+     *  paired: after a change here pair them again. */
+    private static final byte[] DESCRIPTOR = bytes(
+        0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, KEYBOARD, 0x05, 0x07,
+        0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+        0x19, 0x00, 0x29, 0xFF, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x01, 0x81, 0x00, 0xC0,
+        0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, MEDIA,
+        0x19, 0x00, 0x2A, 0xFF, 0x03, 0x15, 0x00, 0x26, 0xFF, 0x03, 0x75, 0x10, 0x95, 0x01, 0x81, 0x00, 0xC0);
+    private static final int CONTROL_COMMAND = 0x09;
+
+    private final boolean ru = Locale.getDefault().getLanguage().equals("ru");
+    private TextView screen;
+    private BluetoothAdapter adapter;
+    private BluetoothHidDevice hid;
+    private BluetoothDevice mac;
+    private boolean registered;
+    private boolean connected;
+    private boolean visible;
+    private boolean leaving;
+    private boolean restarted;
+    private String status = "";
+
+    private static byte[] bytes(int... values) {
+        byte[] b = new byte[values.length];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) values[i];
+        return b;
+    }
+
+    private String say(String en, String russian) { return ru ? russian : en; }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        screen = new TextView(this);
+        screen.setTypeface(Typeface.MONOSPACE);
+        screen.setTextSize(14);
+        screen.setTextColor(Color.WHITE);
+        screen.setBackgroundColor(Color.BLACK);
+        screen.setPadding(24, 24, 8, 8);
+        setContentView(screen);
+        adapter = BluetoothAdapter.getDefaultAdapter();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        visible = true;
+        if (leaving) show(say("Looking for the Mac...", "Ищу Mac...")); else open();
+    }
+
+    private void open() {
+        if (adapter == null || !adapter.isEnabled()) {
+            show(say("Bluetooth is off. Any key: turn it on", "Bluetooth выключен. Любая кнопка: включить"));
+            return;
+        }
+        show(say("Looking for the Mac...", "Ищу Mac..."));
+        adapter.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
+            @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                hid = (BluetoothHidDevice) proxy;
+                register(4);
+            }
+            @Override public void onServiceDisconnected(int profile) { hid = null; connected = registered = false; }
+        }, BluetoothProfile.HID_DEVICE);
+    }
+
+    /** Android lets one app at a time be a keyboard. When the one before was killed with a connection open, its place stays
+     *  taken until Bluetooth is turned off and on. */
+    private void register(final int tries) {
+        if (hid == null || registered || !visible) return;
+        if (hid.registerApp(new BluetoothHidDeviceAppSdpSettings("Qin", "Remote", "Qin", BluetoothHidDevice.SUBCLASS1_KEYBOARD, DESCRIPTOR),
+            null, null, getMainExecutor(), events)) return;
+        if (tries > 0) { later(500, new Runnable() { @Override public void run() { register(tries - 1); } }); return; }
+        if (restarted) { show(say("Another app is the keyboard now", "Клавиатурой сейчас другое приложение")); return; }
+        restarted = true;
+        show(say("Restarting Bluetooth...", "Перезапускаю Bluetooth..."));
+        adapter.disable();
+        later(500, new Runnable() { @Override public void run() {
+            int state = adapter.getState();
+            if (state == BluetoothAdapter.STATE_OFF) adapter.enable();
+            if (state == BluetoothAdapter.STATE_ON && hid == null) { if (visible) open(); } else later(500, this);
+        } });
+    }
+    private void later(int ms, Runnable what) { screen.postDelayed(what, ms); }
+
+    /** Only while it is on the screen: nothing may reach the Mac from a pocket. First the connection is closed and only then
+     *  the place of the keyboard is given back: the other way round it stays taken. */
+    @Override protected void onStop() {
+        super.onStop();
+        visible = false;
+        if (hid == null || leaving) return;
+        leaving = true;
+        if (connected) {
+            release();
+            hid.disconnect(mac);
+            later(3000, new Runnable() { @Override public void run() { if (leaving) leave(); } });
+        } else leave();
+    }
+    private void leave() {
+        if (registered && hid != null) hid.unregisterApp(); else left();
+    }
+    private void left() {
+        if (hid != null) adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid);
+        hid = null; connected = registered = leaving = false;
+        if (visible) open();
+    }
+
+    private final BluetoothHidDevice.Callback events = new BluetoothHidDevice.Callback() {
+        @Override public void onAppStatusChanged(BluetoothDevice device, boolean now) {
+            registered = now;
+            if (leaving) { if (!now) left(); }
+            else if (now) { restarted = false; connect(); }
+        }
+        @Override public void onConnectionStateChanged(BluetoothDevice device, int state) {
+            if (state == BluetoothProfile.STATE_CONNECTED) {
+                mac = device; connected = true; show(say("Connected", "Связь есть"));
+            } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                connected = false;
+                if (leaving) leave(); else show(say("No connection. Any key: try again", "Нет связи. Любая кнопка: ещё раз"));
+            }
+        }
+        @Override public void onGetReport(BluetoothDevice device, byte type, byte id, int size) {
+            if (hid != null) hid.replyReport(device, type, id, new byte[2]);
+        }
+    };
+
+    /** The computer paired with the phone; when there is none, the phone lets itself be found. */
+    private void connect() {
+        if (hid == null || !registered) return;
+        if (mac == null) {
+            for (BluetoothDevice d : adapter.getBondedDevices()) {
+                BluetoothClass c = d.getBluetoothClass();
+                if (c != null && c.getMajorDeviceClass() == BluetoothClass.Device.Major.COMPUTER) { mac = d; break; }
+            }
+        }
+        if (mac == null) {
+            show(say("On the Mac: Settings, Bluetooth, this phone, Connect", "На Mac: Настройки, Bluetooth, этот телефон, Подключить"));
+            startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE));
+            return;
+        }
+        show(say("Connecting...", "Соединяюсь..."));
+        hid.connect(mac);
+    }
+
+    private void show(String now) {
+        status = now;
+        String name = mac == null ? "Mac" : mac.getName();
+        screen.setText(name + "\n\n" + say(
+            "Arrows, OK: as on a keyboard\nBack: Esc\n\n*  quieter       #  louder\n1  space         2  full screen\n3  mute          4  track back\n5  next track    6  play/pause\n8  brighter      9  dimmer\n\n0  exit",
+            "Стрелки, OK: как на клавиатуре\nНазад: Esc\n\n*  тише          #  громче\n1  пробел        2  весь экран\n3  без звука     4  трек назад\n5  трек вперёд   6  пуск/пауза\n8  ярче          9  темнее\n\n0  выход")
+            + "\n\n" + status);
+    }
+
+    private static int key(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: return 0x52;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 0x51;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 0x50;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 0x4F;
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: return 0x28;
+            case KeyEvent.KEYCODE_BACK: return 0x29;
+            case KeyEvent.KEYCODE_1: return 0x2C;
+            case KeyEvent.KEYCODE_2: return 0x09;   // F, with Control and Command
+            default: return 0;
+        }
+    }
+    private static int media(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_STAR: case KeyEvent.KEYCODE_VOLUME_DOWN: return 0xEA;
+            case KeyEvent.KEYCODE_POUND: case KeyEvent.KEYCODE_VOLUME_UP: return 0xE9;
+            case KeyEvent.KEYCODE_3: return 0xE2;
+            case KeyEvent.KEYCODE_4: return 0xB6;
+            case KeyEvent.KEYCODE_5: return 0xB5;
+            case KeyEvent.KEYCODE_6: return 0xCD;
+            case KeyEvent.KEYCODE_8: return 0x6F;
+            case KeyEvent.KEYCODE_9: return 0x70;
+            default: return 0;
+        }
+    }
+    private void keyboard(int modifiers, int key) { hid.sendReport(mac, KEYBOARD, bytes(modifiers, key)); }
+    private void consumer(int usage) { hid.sendReport(mac, MEDIA, bytes(usage & 0xFF, usage >> 8)); }
+    private void release() { if (connected) { keyboard(0, 0); consumer(0); } }
+
+    @Override public boolean onKeyDown(int code, KeyEvent event) {
+        int key = key(code), media = media(code);
+        if (key == 0 && media == 0) return code == KeyEvent.KEYCODE_0 || super.onKeyDown(code, event);
+        if (event.getRepeatCount() > 0) return true;
+        if (adapter != null && !adapter.isEnabled()) startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+        else if (leaving) return true;
+        else if (!connected) connect();
+        else if (key != 0) keyboard(code == KeyEvent.KEYCODE_2 ? CONTROL_COMMAND : 0, key);
+        else consumer(media);
+        return true;
+    }
+    @Override public boolean onKeyUp(int code, KeyEvent event) {
+        if (code == KeyEvent.KEYCODE_0) { moveTaskToBack(true); return true; }
+        if (key(code) == 0 && media(code) == 0) return super.onKeyUp(code, event);
+        if (hid != null && !leaving) release();
+        return true;
+    }
+}

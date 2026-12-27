@@ -5,7 +5,7 @@ computer with the phone connected (USB debugging on).
 
 ## One command
 
-`./uninstall.sh` removes `qt`, `qin-remote`, the start screen and its script in `/data/adb`, and
+`./uninstall.sh` removes `qt`, `qin-remote`, the app *Mac*, the start screen and its script in `/data/adb`, and
 puts back the settings of Termux, the rotation and Private DNS as they were before the
 first install. If the games project is installed too, the start screen stays with it.
 Apps and Termux packages stay; the command names those the installer added.

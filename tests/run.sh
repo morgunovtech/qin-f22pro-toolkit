@@ -272,10 +272,13 @@ chmod +x "$S/service" "$S/pidof" "$S/getevent"
 # shellcheck disable=SC2016
 jq -n 'def b($n): {image: $n, isImage: false}; def tv($base): [["UP","DOWN","LEFT","RIGHT","OK","BACK","POWER","MUTE","VOL+","VOL-"] | to_entries[] | b(.value) + {code: ($base + .key + 1)}];
   def sony($p; $a; $c): {protocol: "sony\($p)", protocolParams: {address: $a, command: $c}};
+  def bits: explode | map(if . > 64 then . - 55 else . - 48 end | [8,4,2,1][] as $m | (. / $m | floor) % 2);
+  def midea($h): ($h | bits) as $b | [4500, 4300, ($b[] | 600, (if . == 1 then 1550 else 470 end)), 600, 5100, 4450, 4300, ($b[] | 600, (if . == 0 then 1550 else 470 end)), 600] | map(tostring) | join(" ");
   [{name: "One key", buttons: [b("POWER") + {code: 1}]}, {name: "Another protocol", buttons: [tv(0)[] + {protocol: "rc5"}]},
    {name: "TCL", buttons: tv(16580608)}, {name: "LG", buttons: tv(551485440)},
    {name: "Air", buttons: [b("TEMP+") + {rawData: "4500 4200 600", frequency: 38000}, b("TEMP-") + {rawData: "4500 4200 700", frequency: null}, b("Fan_Speed") + {protocol: "nec", protocolParams: {hex: "80FF708F"}}]},
    {name: "Sony", buttons: [b("POWER") + sony(15; "30"; "15"), b("Vol_up") + sony(15; "30"; "12"), b("VOL-") + sony(15; "30"; "13"), b("TV") + sony(15; "30"; "6A"), b("GAME") + sony(15; "30"; "7C"), b("BD/DVD") + sony(20; "0510"; "16")]},
+   {name: "Midea", buttons: [["TEMP+","A18849FFFF5B"], ["TEMP-","A18848FFFF5A"], ["POWER","A10846FFFFD0"], ["MODE","A18148FFFF57"], ["Fan_Speed","A19047FFFF49"], ["SWING","A201FFFFFF7C"], ["Sleep","A1E047FFFF29"] | b(.[0]) + {rawData: midea(.[1]), frequency: 38000}]},
    {name: "Long", buttons: [b("POWER") + {code: 2, note: ("x" * 200000)}]}]' > "$W/remotes.json"
 # decode — what was sent: the bits of a NEC frame, address and command of a Sony one with the number of frames, or the wave as it is.
 decode() { awk '{gsub(/ i32/, ""); if ($1" "$2" "$3 != "call consumer_ir 2" || NF != $7 + 7) {print "bad:" $0; next}
@@ -284,13 +287,15 @@ decode() { awk '{gsub(/ i32/, ""); if ($1" "$2" "$3 != "call consumer_ir 2" || N
     for (b=0; b<bits; b++) {v = $(9+2*b+1) > 1000; if (b < 7) c += v*2^b; else a += v*2^(b-7)}
     for (i=8; i<8+len; i++) {t += $i; if ($i != $(i+len) || (i < 7+len && $i != $(i+2*len))) same=0}
     printf "sony%d:%X:%02X:%s:%d\n", bits, a, c, same ? "x3" : "differ", t; next}
+  if ($6 == 38000 && $7 == 199 && $8 == 4400) {h=""; same=1; for (i=0; i<48; i+=8) {n=0; for (j=i; j<i+8; j++) {v = $(11+2*j) > 1000; n = n*2 + v; if (v == ($(111+2*j) > 1000)) same=0}
+    h = h sprintf("%02X", n)} print "midea:" h (same ? "" : ":differ"); next}
   $1=$2=$3=$4=$5=""; sub(/^ */, ""); gsub(/ /, ","); print}' "$1" | tr '\n' ' '; }
 # shellcheck disable=SC2016
 remote() { : > "$W/sent"; stub su 'shift; exec sh -c "$1"'
   PRESS="$1 0" SENT=$W/sent CPUSET_FILE=$W/cpuset QIN_ROOT='' QIN_SYS=$S QIN_SCREEN=/dev/null QIN_INPUT=$W/input QIN_CPUSET=$W/cpuset \
     QIN_IR_APP=${2:-$W/remotes.json} QIN_IR_LAST=$W/home/remote QT_LANG=${3:-en} bash scripts/qin-remote < /dev/null > "$W/screen" 2>&1; decode "$W/sent"; }
 is "remote: the first time a list, by a digit" "$(remote '1 UP DOWN LEFT RIGHT OK SELECT BACK NUMERIC_POUND NUMERIC_STAR 1 3')" "00FD0001 00FD0002 00FD0003 00FD0004 00FD0005 00FD0005 00FD0006 00FD0009 00FD000A 00FD0007 00FD0008 "
-is "remote: in the list only what it can use" "$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | sed -n 's/^ *\([1-9]\)  \(TCL\|LG\|Air\|Sony\|One key\|Another protocol\|Long\) *$/\1 \2/p' | sort -u | tr '\n' ',')" "1 TCL,2 LG,3 Air,4 Sony,"
+is "remote: in the list only what it can use" "$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | sed -n 's/^ *\([1-9]\)  \(TCL\|LG\|Air\|Sony\|Midea\|Mac\|One key\|Another protocol\|Long\) *$/\1 \2/p' | sort -u | tr '\n' ',')" "1 TCL,2 LG,3 Air,4 Sony,5 Midea,"
 is "remote: the keypad is found by its name" "$(tail -1 "$W/sent.device")" "-ql /dev/input/event3"
 is "remote: another one by arrows and OK, and 2 is Home of an LG" "$(remote '7 DOWN SELECT UP 2')" "20DF0001 20DF3EC1 "
 is "remote: the last one is remembered" "$(cat "$W/home/remote") $(remote UP)" "LG 20DF0001 "
@@ -303,11 +308,28 @@ is "remote: nothing is sent for another app" "$(remote '7 1 -UP DOWN')" "00FD000
 is "remote: a key held down repeats, and stops" "$(remote '+DOWN UP' | awk '{print (NF > 3 && NF < 25), $1, $NF}')" "1 00FD0002 00FD0001"
 is "remote: a power key held down is sent once" "$(remote '+1')" "00FD0007 "
 is "remote: Russian names stand in columns" "$(remote '' '' ru)$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | grep -c '^  \*  тише         #  громче$')" 1
+# --- an air conditioner of Midea: every message is the whole state, and the state is ours
+is "remote: Midea, on, warmer, colder, mode, fan" "$(remote '7 5 1 UP UP DOWN 3 OK')" "midea:A18047FFFF59 midea:A18048FFFF56 midea:A18049FFFF57 midea:A18048FFFF56 midea:A18848FFFF5A midea:A18148FFFF57 "
+is "remote: Midea remembers its state and shows it" "$(remote '' ; sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | has '25°, dry, auto')" 1
+is "remote: Midea, a key that only switches over goes as recorded" "$(remote 4)" "midea:A201FFFFFF7C "
+is "remote: Midea, off, and any key turns it on as it was" "$(remote '1 UP UP')" "midea:A10148FFFFD7 midea:A18148FFFF57 midea:A18149FFFF56 "
+echo garbage > "$W/home/remote.air.Midea"
+is "remote: Midea, a spoilt state file" "$(remote 1)" "midea:A18047FFFF59 "
+# --- the Mac is a line of the same list, when its app is there
+# shellcheck disable=SC2016
+for x in cmd am; do printf '#!%s\necho "$*" >> "$SENT.%s"; [ %s = am ] || echo package:tech.morgunov.qinmac\n' "$(type -P bash)" $x $x > "$S/$x"; chmod +x "$S/$x"; done
+is "remote: the Mac is opened from the list, which stays" "$(remote '7 6')$(cat "$W/sent.am")$(sed $'s/\033\\[[?0-9;]*[A-Za-z]//g' "$W/screen" | has '6  Mac')" "start -n tech.morgunov.qinmac/.Remote2"
+rm "$S/cmd" "$S/am"
 echo '[]' > "$W/none.json"
 is "remote: none in the app" "$(remote UP "$W/none.json")$(has 'No remote yet' < "$W/screen")" 1
 is "remote: no root" "$(stub su 'exit 1'; QIN_ROOT='' QIN_SYS=$S QIN_SCREEN=/dev/null QT_LANG=en bash scripts/qin-remote < /dev/null 2>&1 | has 'no root')" 1
 is "remote: nothing is left running" "$(pgrep -f "$S/getevent" | grep -c .)" 0
 fi
+
+# --- the app "Mac": its package without Android's tools
+echo dex > "$W/classes.dex"
+is "mac: the package has a manifest and the code" "$(python3 mac-remote/pack.py "$W/classes.dex" "$W/mac.zip" && python3 -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1]); m = z.read("AndroidManifest.xml"); print(sorted(z.namelist()), m[:4].hex(), int.from_bytes(m[4:8], "little") == len(m))' "$W/mac.zip")" "['AndroidManifest.xml', 'classes.dex'] 03000800 True"
 
 # --- one list of apps in two places
 is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0

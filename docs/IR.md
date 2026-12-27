@@ -64,4 +64,26 @@ the same remote, RM-AAU190. IR Blaster 3.5.0 has the STR-DH750 in its built-in d
 turns the bits of its Sony codes round on import, so by its source code such a remote sends
 something else.
 
+**TCL televisions with Google TV** (43P635 and others) listen to RCA signals, address `0F`, not to
+the NEC codes of older TCL sets or of TCL Roku TV. IR Blaster has no such buttons for them by
+itself; take them from `TVs/TCL/TCL_65C635K.ir` in Flipper-IRDB and add them as raw signals.
+
+**Midea air conditioners** with a 48-bit remote get the whole state with every button: on or off,
+degrees, mode, speed. A recorded `TEMP+` is always the same degrees, and a recorded `POWER` always
+turns it off. *Remote* knows such a recording by its checksum and builds the signals itself. It keeps
+the state on the phone and shows it at the bottom. If the conditioner was changed by another remote, press
+any key: it gets everything the phone shows.
+
+## A Mac by the phone's keys
+
+A Mac has no infrared, so for it the phone is a Bluetooth keyboard. The app *Mac* does that
+(`mac-remote/`, one screen, no internet permission). Install it with the phone on the cable:
+
+```bash
+./mac-remote/build.sh
+```
+
+Turn Bluetooth on, pair the phone with the Mac, then *Remote* → *Mac*. It is connected only while it
+is on the screen. When another app has been the keyboard before, it turns Bluetooth off and on once by itself.
+
 Point the phone's IR transmitter at your own equipment only.

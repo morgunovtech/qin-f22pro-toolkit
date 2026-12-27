@@ -45,7 +45,7 @@ scripts/
   qin-root.sh       root for the menus, asked for once per visit
   qin-screen.sh     keeps the screen upright while a menu is open
   qin-start-boot.sh opens Termux after a reboot, for the start screen
-  qin-remote        TVs, receivers and air conditioners by the phone's own keys
+  qin-remote        TVs, receivers, air conditioners and a Mac by the phone's own keys
   qt                Qin quick tools — a Termux menu for arrows and OK (no root, every net call times out)
 config/
   apps.tsv          what the installer downloads: version, address, SHA-256
@@ -107,6 +107,7 @@ without it, nor on a second one.
 | Task | How |
 |---|---|
 | **TV / receiver / AC remote** | Start screen → *Remote* → aim at the device from 1–3 m. Arrows and OK are the TV's, the receiver's volume or the air conditioner's temperature; a digit is power, source, mute and so on, as the screen says; `7` is another remote. Works offline. The remotes themselves are added once, in IR Blaster → *Remotes*; how, and which kinds the keys can use: [docs/IR.md](docs/IR.md). |
+| **Mac remote** | Start screen → *Remote* → *Mac*. Over Bluetooth: arrows, OK is Enter, Back is Esc, `*` and `#` are the volume. It needs the app from `mac-remote/`, see [docs/IR.md](docs/IR.md). |
 | **"Mute every TV" (office)** | IR Blaster → *Macros* → run the mute macro; it replays dozens of brand mute codes in sequence. Built from a universal TV remote — see [docs/IR.md](docs/IR.md). |
 | **Network / DNS / site check** | Termux → `qt` → `1` this phone's address, ping of the router and the internet, DNS — nothing to type; `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request has a time limit: 2 s a ping reply, 1 s a hop, 5 s a DNS query, 10 s an HTTP request. |
 | **Files & data** | `qt` → `6` SHA-256 + MD5 of a file, `7` base64 / hex, `8` pretty-print JSON (a file is picked from a list), `9` Android version, free space and memory, `s` SSH to your own host. Also `zip`, `jq`, `ssh`. |
