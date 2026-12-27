@@ -123,13 +123,9 @@ unfence() {
 # ---- the VPN
 # Only the name of the tunnel is taken, from the name of its file.
 tunnel() { for f in "$R/data/data/$VPN/files"/*.conf; do [ ! -f "$f" ] || { f=${f##*/}; echo "${f%.conf}"; return 0; }; done; return 1; }
-vpn() {
-  conn=$(tunnel) || return 1
-  # The owner's own tunnel was up and there are several: which one it was is not known, so none is put in its place.
-  many=0; for i in "$R/data/data/$VPN/files"/*.conf; do many=$((many+1)); done
-  [ $many -lt 2 ] || [ "$(cut -d' ' -f3 "$D/was" 2>/dev/null)" != 1 ] || return 1
-  am broadcast -a "$VPN.action.SET_TUNNEL_$1" -n "$VPN/.model.TunnelManager\$IntentReceiver" -e tunnel "$conn" >/dev/null 2>&1
-}
+vpn() { conn=$(tunnel) || return 1; am broadcast -a "$VPN.action.SET_TUNNEL_$1" -n "$VPN/.model.TunnelManager\$IntentReceiver" -e tunnel "$conn" >/dev/null 2>&1; }
+# single — of several tunnels nobody here knows which one is up.
+single() { many=0; for i in "$R/data/data/$VPN/files"/*.conf; do many=$((many+1)); done; [ $many -lt 2 ]; }
 
 # ---- mobile data
 get() { settings get global "$1"; }
@@ -224,7 +220,8 @@ watch() {
 mend() {
   case $w in
     *vpn*) if ! tun >/dev/null; then [ $((bad%3)) != 1 ] || vpn UP
-      elif [ $((bad%6)) = 0 ]; then say "VPN restarted"; vpn DOWN; sleep 1; vpn UP; fi;;
+      # Of several, a silent one stays: the first by name would take the place of the one the owner chose.
+      elif [ $((bad%6)) = 0 ] && single; then say "VPN restarted"; vpn DOWN; sleep 1; vpn UP; fi;;
     # Not by airplane mode: it takes the hotspot down too, for twenty seconds.
     *net*) [ $((bad%12)) != 0 ] || { say "mobile data restarted"; data disable; sleep 2; data enable; };;
   esac

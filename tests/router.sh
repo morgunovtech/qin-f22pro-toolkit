@@ -71,7 +71,8 @@ router off; is "router: off, as before: rules, airplane mode, mobile data" "$(gr
 router on; router off; router off; is "router: off: packets are not passed on any more" "$(cat "$Q/proc/sys/net/ipv4/ip_forward")" 0
 PATH=$Q/bin:$PATH am _UP_; : > "$Q/did"; router on; router off; is "router: a VPN that was up before stays up" "$(grep -c vpn "$Q/did") $([ -e "$Q/sys/class/net/tun0" ] && echo up)" "0 up"
 router on; : > "$Q/data/data/org.amnezia.awg/files/work.conf"; life ': > novpn' true true true true true 'rm novpn'
-is "router: it was up and there are two: the other one is not put in its place" "$(grep -c vpn "$Q/did")" 0; rm "$Q/data/data/org.amnezia.awg/files/work.conf"; router off; rm -r "$Q/sys/class/net/tun0"
+is "router: one of two tunnels is silent: the other one is not put in its place" "$(grep -c vpn "$Q/did") $(log | tr -d '0-9')" "0 lost: vpn,back after  s: vpn,"
+life 'rm -r sys/class/net/tun0' true; is "router: none of the two is up: the first one is connected" "$(grep -c 'vpn up' "$Q/did")" 1; rm "$Q/data/data/org.amnezia.awg/files/work.conf"; router off; rm -r "$Q/sys/class/net/tun0"
 router on; : > "$Q/usb"; router off; is "router: off: another hotspot of Android keeps its internet" "$(cat "$Q/proc/sys/net/ipv4/ip_forward")" 1; rm "$Q/usb"; echo 0 > "$Q/proc/sys/net/ipv4/ip_forward"
 is "router: the fence goes only after the hotspot" "$([ "$(cat "$Q/fenced-after")" -ge 14 ] && echo yes)" yes
 : > "$Q/did"; : > "$Q/data/adb/qin-router/on"; qs getprop 'case $1 in sys.boot_completed) echo 1;; sys.user.0.ce_available) echo true;; esac'
