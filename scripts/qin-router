@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# qin-router — the phone as a Wi-Fi router through a VPN, by its own keys: on, off, and what works now.
+# qin-router — the phone as a Wi-Fi router, by its own keys: on, off, and what works now.
 # The work is done by qin-router.sh, as root; this is only its screen.
 # shellcheck source=scripts/qin-root.sh
 . "${BASH_SOURCE[0]%/*}/qin-root.sh"   # SCREEN, SYS, root
@@ -7,20 +7,20 @@ ROUTER=${QIN_ROUTER:-/data/adb/service.d/qin-router.sh}
 export LANG=${LANG:-en_US.UTF-8}
 
 TITLE='Wi-Fi router'; EXIT='Exit'; KEEP='Exit, leave it on'; WAIT='One moment...'; ON_='Switch on'; OFF_='Switch off'; LOG='Breaks'; BACK='Back'
-IS_OFF=$'Off. The internet of the SIM\n  card goes to Wi-Fi, only\n  through the VPN.'; IS_DEAD=$'It stopped by itself.\n  Switch it on again.'
+IS_OFF=$'Off. Shares the internet of\n  the SIM card by Wi-Fi.'; BY_VPN='Only through the VPN.'; NO_BY='Without a VPN.'; IS_DEAD=$'It stopped by itself.\n  Switch it on again.'
 NET='Network'; WORKS='Works. Devices: %s'; NO_AP=$'The Wi-Fi is down,\n  putting it up again...'
 NO_VPN=$'The VPN is down, connecting.\n  Nothing goes past it.'; NO_NET=$'No internet from the\n  operator, waiting for it.'
 WEAK=$'The password is the factory\'s:\n  change it in Settings.'; NO_LOG='No breaks.'
 NO_ROOT=$'Termux has no root: Magisk,\n  Superuser, switch Termux on.'; NO_FILE=$'qin-router.sh is not on the\n  phone: run install.sh again.'
-NO_TUNNEL=$'No VPN yet. Open the app\n  AmneziaWG and add yours.'; FAILED='It did not work:'
+FAILED='It did not work:'
 case "${QT_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*)
 TITLE='Wi-Fi роутер'; EXIT='Выход'; KEEP='Выйти, не выключая'; WAIT='Секунду...'; ON_='Включить'; OFF_='Выключить'; LOG='Обрывы'; BACK='Назад'
-IS_OFF=$'Выключен. Раздаёт интернет\n  SIM-карты по Wi-Fi, только\n  через VPN.'; IS_DEAD=$'Он сам остановился.\n  Включите ещё раз.'
+IS_OFF=$'Выключен. Раздаёт интернет\n  SIM-карты по Wi-Fi.'; BY_VPN='Только через VPN.'; NO_BY='Без VPN.'; IS_DEAD=$'Он сам остановился.\n  Включите ещё раз.'
 NET='Сеть'; WORKS='Работает. Устройств: %s'; NO_AP=$'Wi-Fi пропал,\n  поднимаю снова...'
 NO_VPN=$'VPN не отвечает, подключаю.\n  Мимо него ничего не идёт.'; NO_NET=$'Нет интернета от\n  оператора, жду его.'
 WEAK=$'Пароль сети заводской:\n  смените его в настройках.'; NO_LOG='Обрывов не было.'
 NO_ROOT=$'У Termux нет прав root: Magisk,\n  Superuser, включить Termux.'; NO_FILE=$'На телефоне нет qin-router.sh:\n  запустите install.sh ещё раз.'
-NO_TUNNEL=$'VPN ещё не добавлен. Откройте\n  AmneziaWG и добавьте свой.'; FAILED='Не получилось:';;
+FAILED='Не получилось:';;
 esac
 
 trap 'stty echo 2>/dev/null; printf "\033[?25h"' EXIT; trap 'exit 0' HUP TERM INT
@@ -37,18 +37,19 @@ draw() {
 
 # look — what the router is doing now: STATE, the words for it and the lines to choose from. The last line is always 0, the way out.
 look() {
-  local now ap vpn net n
+  local now ap vpn net n by
   now=$(root "$ROUTER" status)
   [ "$now" != "$STATE" ] || return 1
   # The chosen line stays while only the words change.
   [ "${now%% *}" = "${STATE%% *}" ] || at=0
   STATE=$now
+  if [ "$(root "$ROUTER" via)" = vpn ]; then by=$BY_VPN; else by=$NO_BY; fi
   case $now in
-    off) TEXT=$IS_OFF; ITEMS=("$ON_"); ACTS=(on);;
+    off) TEXT=$IS_OFF$'\n  '$by; ITEMS=("$ON_"); ACTS=(on);;
     dead) TEXT=$IS_DEAD; ITEMS=("$ON_" "$OFF_"); ACTS=(on off);;
     # The first line is the harmless one: OK pressed twice must not cut anybody off.
     'on '*) read -r _ ap vpn net n <<< "$now"
-      if [ "$ap" != up ]; then TEXT=$NO_AP; elif [ "$vpn" = up ]; then TEXT=${WORKS/\%s/$n}; elif [ "$net" = up ]; then TEXT=$NO_VPN; else TEXT=$NO_NET; fi
+      if [ "$ap" != up ]; then TEXT=$NO_AP; elif [ "$net" != up ]; then TEXT=$NO_NET; elif [ "$vpn" = down ]; then TEXT=$NO_VPN; else TEXT=${WORKS/\%s/$n}$'\n  '$by; fi
       TEXT="$NET: $NAME"$'\n  '"$TEXT"
       ITEMS=("$KEEP" "$OFF_"); ACTS=(quit off);;
     *) TEXT="$FAILED"$'\n  '"$now"; ITEMS=(); ACTS=();;
@@ -91,7 +92,7 @@ work() {
   TEXT=$WAIT; ITEMS=(); draw
   if out=$(root "$ROUTER" "$1"); then STATE=''; look; return 0; fi
   STATE=''; look
-  case $out in 'no VPN') TEXT=$NO_TUNNEL;; *) TEXT="$FAILED"$'\n  '"$out";; esac
+  TEXT="$FAILED"$'\n  '"$out"
   return 1
 }
 

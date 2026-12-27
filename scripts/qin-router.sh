@@ -1,9 +1,10 @@
 #!/system/bin/sh
-# qin-router.sh — the phone as a Wi-Fi router whose traffic goes only through a VPN app. Runs ON THE PHONE as root; the screen
+# qin-router.sh — the phone as a Wi-Fi router, straight to the operator or only through a VPN app. Runs ON THE PHONE as root; the screen
 # for it is qin-router. Magisk runs it at boot from /data/adb/service.d: a router that was on comes back by itself.
 #
-#   status    off | dead | on AP VPN NET CLIENTS    AP, VPN, NET: up or down; NET is the way out below the VPN; dead: it is
-#             on, but nobody watches it
+#   status    off | dead | on AP VPN NET CLIENTS    AP, VPN, NET: up or down; NET is the way out below the VPN; VPN is -
+#             when the router works without one; dead: it is on, but nobody watches it
+#   via       vpn | direct    how it works now, or would when switched on: through the VPN if the app has a tunnel
 #   on        Wi-Fi hotspot with the name and the password from Android's settings, mobile data on, VPN up
 #   off       all of it as before
 #   log       when something broke, and after how many seconds it was back
@@ -13,6 +14,8 @@
 # The VPN is the app AmneziaWG: Android runs it and keeps its keys, this file never reads them. Android does not send the
 # traffic of a hotspot into a VPN, so it is done here: whatever comes in from the hotspot has one table of routes, and the only
 # route in it is the VPN. No VPN — "unreachable", never the operator's network. The names (DNS) go the same way.
+# Which of the two ways it is, is chosen when the owner switches the router on, and kept: a VPN that is gone is not a reason
+# to go straight.
 R=${QIN_ROUTER_ROOT:-}   # a test has its own tree
 D=$R/data/adb/qin-router; ON=$D/on; LOG=$D/log
 CONF=$R/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml
@@ -20,6 +23,7 @@ NETS=$R/sys/class/net
 VPN=org.amnezia.awg
 AP=$(getprop wifi.tethering.interface); AP=${AP:-ap0}
 STEP=${QIN_ROUTER_STEP:-5}   # seconds between two looks of the watch
+VIA=$D/via
 T=5100                       # our table of routes; our rules come before Android's, which start at 10000
 
 # Termux has a view of the mounts of its own.
@@ -30,9 +34,13 @@ ap_up()  { ip -4 addr show "$AP" 2>/dev/null | grep -q 'inet '; }
 tun()    { for i in "$NETS"/tun*; do [ ! -e "$i" ] || { echo "${i##*/}"; return 0; }; done; return 1; }
 # answers INTERFACE — one small packet there and back; one or two lost on the way are not a break yet.
 answers() { for i in 1 2 3; do ! ping -I "$1" -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || return 0; done; return 1; }
+via() { cat "$VIA" 2>/dev/null || { if tunnel >/dev/null; then echo vpn; else echo direct; fi; }; }
+direct() { [ "$(via)" = direct ]; }
+# The interface that the hotspot goes out by.
+out() { if direct; then o=$(below); [ -n "$o" ] && echo "$o"; else tun; fi; }
 # A tunnel that is there but dead looks like a live one. Something came out of it since the last look: alive, no need to ask.
-vpn_ok() {
-  t=$(tun) || return 1
+out_ok() {
+  t=$(out) || return 1
   was=$rx; rx=$(cat "$NETS/$t/statistics/rx_packets" 2>/dev/null)
   [ -n "$was" ] && [ "$rx" -gt "$was" ] 2>/dev/null || answers "$t"
 }
@@ -54,25 +62,30 @@ ap_start() {
 }
 
 # ---- the only way out
-# fence — closes every way for the hotspot but the VPN. Before the hotspot is on, and again whenever a part of it is gone.
+# fence — closes every way for the hotspot but the chosen one. Before the hotspot is on, and again whenever a part of it is gone.
 fence() {
+  if direct; then ways='ccmni+ wlan+'; else ways=tun+; fi
   ip rule | grep -q "^$T:.*iif $AP " || ip rule add iif "$AP" pref $T table $T
   ip rule | grep -q "^$((T+1)):.*iif $AP " || ip rule add iif "$AP" pref $((T+1)) unreachable
   # On its own list, put in front of Android's as one piece.
   iptables -w -t filter -N qin_router 2>/dev/null && {
-    iptables -w -A qin_router -i "$AP" -o tun+ -j ACCEPT
-    iptables -w -A qin_router -i tun+ -o "$AP" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    for o in $ways; do
+      iptables -w -A qin_router -i "$AP" -o "$o" -j ACCEPT
+      iptables -w -A qin_router -i "$o" -o "$AP" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    done
     iptables -w -A qin_router -i "$AP" -j REJECT
     iptables -w -A qin_router -o "$AP" -j DROP
   }
   iptables -w -C FORWARD -j qin_router 2>/dev/null || iptables -w -I FORWARD -j qin_router
-  rule nat POSTROUTING -o tun+ -j MASQUERADE
-  # Packets are smaller inside a tunnel: without this some sites open and others hang.
-  rule mangle FORWARD -o tun+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+  # Packets are smaller inside a tunnel: without TCPMSS some sites open and others hang.
+  for o in $ways; do
+    rule nat POSTROUTING -o "$o" -j MASQUERADE
+    rule mangle FORWARD -o "$o" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+  done
   # The phone's own answers about names would come from the operator.
   rule nat PREROUTING -i "$AP" -p udp --dport 53 -j DNAT --to-destination "$DNS"
   rule nat PREROUTING -i "$AP" -p tcp --dport 53 -j DNAT --to-destination "$DNS"
-  # The VPN carries IPv4 only. Android can pass IPv6 on below iptables, so the hotspot has none at all.
+  # Only IPv4 goes this way. Android can pass IPv6 on below iptables, so the hotspot has none at all.
   echo 1 > "$V6" 2>/dev/null
   for c in FORWARD INPUT; do ip6tables -w -C $c -i "$AP" -j DROP 2>/dev/null || ip6tables -w -I $c -i "$AP" -j DROP; done
   echo 1 > "$R/proc/sys/net/ipv4/ip_forward"
@@ -80,14 +93,21 @@ fence() {
 DNS=1.1.1.1; V6=$R/proc/sys/net/ipv6/conf/$AP/disable_ipv6
 rule() { t=$1; c=$2; shift 2; iptables -w -t "$t" -C "$c" "$@" 2>/dev/null || iptables -w -t "$t" -I "$c" "$@"; }
 unrule() { t=$1; c=$2; shift 2; while iptables -w -t "$t" -D "$c" "$@" 2>/dev/null; do :; done; }
-# gate — the way through the VPN, when there is one. It goes away with the tunnel by itself.
-gate() { t=$(tun) || return 1; ip route replace default dev "$t" table $T; }
+# gate — the way out, when there is one. It goes away with its interface by itself.
+gate() {
+  t=$(out) || return 1; g=''
+  ! direct || g=$(ip route show table all | sed -n "s/^default via \([0-9.]*\) dev $t .*/\1/p" | head -1)
+  # shellcheck disable=SC2086
+  ip route replace default ${g:+via $g} dev "$t" ${g:+onlink} table $T
+}
 unfence() {
   while ip rule del pref $T 2>/dev/null; do :; done; while ip rule del pref $((T+1)) 2>/dev/null; do :; done
   ip route flush table $T 2>/dev/null
   unrule filter FORWARD -j qin_router; iptables -w -F qin_router 2>/dev/null; iptables -w -X qin_router 2>/dev/null
-  unrule nat POSTROUTING -o tun+ -j MASQUERADE
-  unrule mangle FORWARD -o tun+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+  for o in tun+ ccmni+ wlan+; do
+    unrule nat POSTROUTING -o "$o" -j MASQUERADE
+    unrule mangle FORWARD -o "$o" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+  done
   unrule nat PREROUTING -i "$AP" -p udp --dport 53 -j DNAT --to-destination "$DNS"
   unrule nat PREROUTING -i "$AP" -p tcp --dport 53 -j DNAT --to-destination "$DNS"
   for c in FORWARD INPUT; do while ip6tables -w -D $c -i "$AP" -j DROP 2>/dev/null; do :; done; done
@@ -107,7 +127,11 @@ plane() { cmd connectivity airplane-mode "$1" >/dev/null 2>&1; }
 say() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"; [ "$(wc -l < "$LOG")" -lt 2000 ] || { tail -n 1000 "$LOG" > "$LOG.new" && mv "$LOG.new" "$LOG"; }; }
 
 on() {
-  tunnel >/dev/null || { echo "no VPN"; return 1; }
+  # After a restart the way is the one from before; only the owner's hand chooses anew.
+  if [ "$1" != again ]; then
+    old=$(cat "$VIA" 2>/dev/null); rm -f "$VIA"; new=$(via); echo "$new" > "$VIA"
+    [ -z "$old" ] || [ "$old" = "$new" ] || unfence
+  fi
   if [ ! -e "$D/was" ]; then echo "$(get airplane_mode_on) $(get mobile_data)" > "$D/was"; fi
   : > "$ON"
   fence
@@ -115,7 +139,8 @@ on() {
   data enable
   # Asleep, the phone would neither watch nor answer in time.
   echo qin-router > "$R/sys/power/wake_lock"
-  vpn UP; ap_up || ap_start || { off; return 1; }
+  direct || vpn UP
+  ap_up || ap_start || { off; return 1; }
   say on; echo "down down down" > "$D/state"
   [ -n "$QIN_NO_WATCH" ] || setsid /system/bin/sh "$0" watch </dev/null >/dev/null 2>&1 9>&- &
 }
@@ -126,7 +151,8 @@ off() {
   i=0; while ap_up && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.5; done
   ! ap_up || { echo "the hotspot did not stop"; return 1; }
   rm -f "$ON" "$D/pid" "$D/state"
-  vpn DOWN; unfence
+  direct || vpn DOWN
+  unfence; rm -f "$VIA"
   if [ -s "$D/was" ]; then
     read -r a m < "$D/was"
     [ "$m" != 0 ] || data disable
@@ -143,9 +169,12 @@ watch() {
   while :; do
     # Under the lock, so that `off` never meets a hotspot that is being put up again.
     lock; [ -e "$ON" ] && [ "$(cat "$D/pid")" = $$ ] || return 0
-    fence; now=$(cut -d. -f1 "$R/proc/uptime"); w=''; a=up; v=up; n=up
+    fence; now=$(cut -d. -f1 "$R/proc/uptime"); w=''; a=up; v=up; n=up; ! direct || v=-
     ap_up || { a=down; w=hotspot; }
-    if gate && vpn_ok; then :; elif net_ok; then v=down; w="$w vpn"; else v=down; n=down; w="$w net"; fi
+    if gate && out_ok; then :
+    elif direct; then n=down; w="$w net"
+    elif net_ok; then v=down; w="$w vpn"
+    else v=down; n=down; w="$w net"; fi
     w=${w# }; echo "$a $v $n" > "$D/state"
     if [ -z "$w" ]; then
       [ -z "$what" ] || say "back after $((now-since)) s: $what"
@@ -181,7 +210,7 @@ status() {
 
 boot() {
   until [ "$(getprop sys.boot_completed)" = 1 ] && [ "$(getprop sys.user.0.ce_available)" = true ]; do sleep 2; done
-  [ ! -e "$ON" ] || on
+  [ ! -e "$ON" ] || on again
 }
 
 # Android's sh keeps its own 9 from the commands it runs, so flock gets a copy; the lock is the same.
@@ -190,11 +219,12 @@ lock() { exec 9> "$D/lock"; flock 8 8>&9; }
 case ${1:-boot} in
   status) status; exit;;
   watch) watch; exit;;
+  via) via; exit;;
   name) name; exit;;
   weak) weak; exit;;
   log) cat "$LOG" 2>/dev/null; exit;;
   on|off|boot) ;;
-  *) sed -n '5,11p' "$0"; exit 1;;
+  *) sed -n '5,14p' "$0"; exit 1;;
 esac
 umask 077; mkdir -p "$D"; lock
 "${1:-boot}"

@@ -57,18 +57,24 @@ is "router: the fence goes only after the hotspot" "$([ "$(cat "$Q/fenced-after"
 : > "$Q/did"; : > "$Q/data/adb/qin-router/on"; qs getprop 'case $1 in sys.boot_completed) echo 1;; sys.user.0.ce_available) echo true;; esac'
 router boot; is "router: after a restart it is on again" "$(grep -c start-softap "$Q/did")" 1; router off
 : > "$Q/did"; router boot; is "router: it was off: a restart leaves it off" "$(grep -c . "$Q/did")" 0
-rm "$Q/data/data/org.amnezia.awg/files/home.conf"; is "router: no VPN in the app: nothing is switched on" "$(router on; router status)" "no VPN
-off"; rm -rf "$Q"
+: > "$Q/data/adb/qin-router/on"; echo vpn > "$Q/data/adb/qin-router/via"; rm "$Q/data/data/org.amnezia.awg/files/home.conf"
+router boot; is "router: it went through the VPN: a restart without one does not let it go straight" "$(router via) $(grep -c '^v4 filter qin_router -i ap0 -o ccmni' "$Q/rules")" "vpn 0"; router off
+: > "$Q/did"; router on; is "router: no VPN in the app: straight to the operator, and nowhere else" "$(router via) $(grep -cE '^v4 filter qin_router -i ap0 -(o (ccmni|wlan)[+] -j ACCEPT|j REJECT)$|^v4 nat POSTROUTING -o ccmni[+] -j MASQUERADE$' "$Q/rules") $(grep -c 'vpn' "$Q/did")" "direct 4 0"
+: > "$Q/data/data/org.amnezia.awg/files/home.conf"; life ': > nosim; echo 300.0 1 > proc/uptime' 'rm nosim; echo 306.0 1 > proc/uptime'
+is "router: straight: the operator fell and came back" "$(log) $(cat "$Q/way") $(cat "$Q/data/adb/qin-router/state")" "lost: net,back after 6 s: net, route replace default via 10.0.0.1 dev ccmni0 onlink table 5100 up - up"
+is "router: a VPN added meanwhile waits for the next switching on" "$(router via) $(router off; router via)" "direct vpn"
+is "router: off after straight: no rules left" "$(grep -vc ' new ' "$Q/rules")" 0; rm -rf "$Q"
 
 # --- the router's screen, key by key
 mkdir -p "$W/r"; cp scripts/qin-router scripts/qin-root.sh "$W/r/"
-printf '%s\n' 'case $1 in status) cat '"$W"'/r/now;; name) echo Net;; weak) [ -e '"$W"'/r/weak ];; log) echo "12-27 10:00:00 lost: vpn";; on) [ ! -e '"$W"'/r/no ] || { echo "no VPN"; exit 1; }; echo "on up up up 2" > '"$W"'/r/now;; off) echo off > '"$W"'/r/now;; esac' > "$W/r/work.sh"
+printf '%s\n' 'case $1 in status) cat '"$W"'/r/now;; name) echo Net;; via) [ -e '"$W"'/r/vpn ] && echo vpn || echo direct;; weak) [ -e '"$W"'/r/weak ];; log) echo "12-27 10:00:00 lost: vpn";; on) [ ! -e '"$W"'/r/no ] || { echo "no name"; exit 1; }; echo "on up up up 2" > '"$W"'/r/now;; off) echo off > '"$W"'/r/now;; esac' > "$W/r/work.sh"
 stub su 'shift; exec sh -c "$1"'; stub clear ''; stub stty 'echo 22 33'; stub getprop 'echo en-US'
 screen() { printf '%s' "$@" | QIN_SYS=/bin QIN_SCREEN=/dev/null QIN_ROUTER=$W/r/work.sh QT_LANG=${L:-en} bash "$W/r/qin-router" 2>/dev/null | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g'; }
 echo off > "$W/r/now"
 is "router screen: 1 switches it on, OK on the first line leaves it on" "$(screen 1 | grep -c 'Works. Devices: 2') $(screen $'\n' | grep -c 'Switch off') $(cat "$W/r/now")" "1 1 on up up up 2"
 is "router screen: 2, or its letter, switches it off" "$(screen b >/dev/null; cat "$W/r/now")" off
-: > "$W/r/no"; is "router screen: no VPN: what to do" "$(screen 1 | grep -c 'AmneziaWG and add')" 1; rm "$W/r/no"
+: > "$W/r/no"; is "router screen: it did not switch on: said why" "$(screen 1 | sort -u | grep -c 'no name')" 1; rm "$W/r/no"
 : > "$W/r/weak"; is "router screen: the factory's password is named" "$(screen 0 | sort -u | grep -c "password is the factory's")" 1; rm "$W/r/weak"
+is "router screen: with or without a VPN is said" "$(screen 0 | sort -u | grep -c 'Without a VPN') $(: > "$W/r/vpn"; screen 0 | sort -u | grep -c 'Only through the VPN')" "1 1"
 is "router screen: breaks, and back" "$(screen 2 0 0 | sed 's/ *$//' | sort -u | grep -cE 'lost: vpn|^ *1  Switch on')" 2
-is "router screen: the lines fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c '. <(sed -n "/^TITLE=/,/^esac/p" scripts/qin-router); printf "%s\n" "$IS_OFF" "$IS_DEAD" "$WORKS" "$NO_AP" "$NO_VPN" "$NO_NET" "$WEAK" "$NO_ROOT" "$NO_FILE" "$NO_TUNNEL" "$KEEP" | while IFS= read -r x; do x=${x#  }; [ ${#x} -le 29 ] || echo "$x"; done'; done)" ""
+is "router screen: the lines fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c '. <(sed -n "/^TITLE=/,/^esac/p" scripts/qin-router); printf "%s\n" "$IS_OFF" "$IS_DEAD" "$WORKS" "$NO_AP" "$NO_VPN" "$NO_NET" "$WEAK" "$NO_ROOT" "$NO_FILE" "$BY_VPN" "$NO_BY" "$KEEP" | while IFS= read -r x; do x=${x#  }; [ ${#x} -le 29 ] || echo "$x"; done'; done)" ""
