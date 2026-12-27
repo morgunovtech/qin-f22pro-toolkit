@@ -168,14 +168,25 @@ is "qt: Base64, not Base64: said" "$(qt 72 $'%%\n\n0' | has 'not Base64')" 1
 is "qt: a space or a comma in an address is a dot, never two" "$(qt 4 $'1 1,1  1\n\n0' | has 'hop-to-1\.1\.1\.1$')" 1
 is "qt: a name is looked up by the phone's DNS" "$(qt 4 $'router.lan\n\n0' | has 'hop-to-192\.168\.7\.1$')" 1
 is "qt: the network without a question: phone, router, internet" "$(qt $'1\n0' | grep -cE '^(this phone: 192.168.7.20|router 192.168.7.1: 12 ms|internet .*: 12 ms)$')" 3
+stub mobile 'echo "1.1.1.1 dev rmnet0 table 1 src 10.0.0.5 uid 1"'
+is "qt: scan does not offer the network of a mobile operator" "$(NETIP=$W/bin/mobile qt 5 "$ESC$ESC" | grep -cE '10\.0\.0|this one|Any address')" 1
 stub nonet ''; is "qt: no network is said at once, by each item" "$(for i in 1 2 3 4 5; do NETIP=$W/bin/nonet qt $i $'\n0' | has 'No network'; done | tr '\n' ' ')" "1 1 1 1 1 "
 stub dig "echo ';; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1'"; is "qt: DNS, no such name" "$(qt 2 $'no.example\n\n0' | has 'no such name: no.example')" 1
 : > "$W/digs"; stub dig "echo x >> $W/digs; exit 9"; is "qt: DNS does not answer: asked once" "$(qt 2 $'a.example\n\n0' | has 'did not answer') $(grep -c x "$W/digs")" "1 1"
+stub dig "echo ';; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 1'"
+is "qt: DNS, a failure of the server is not an empty name" "$(qt 2 $'a.example\n\n0' | grep -cE 'no result for: A \(SERVFAIL\)|has no A')" 1
+# shellcheck disable=SC2016
+stub dig 'case $* in *"-t A") printf ";; opcode: QUERY, status: NOERROR, id: 1\n\na.example.\t60\tIN\tA\t192.0.2.1\n";; *"-t MX") exit 9;; *) echo ";; opcode: QUERY, status: NOERROR, id: 1";; esac'
+is "qt: DNS, records and what was not received" "$(qt 2 $'a.example\n\n0' | grep -cxE '\-\- A|192.0.2.1|no result for: MX')" 3
 # a tool that failed is read before the menu comes, a question left with Back or empty is not
 is "qt: Enter is asked for only when there is something to read" "$(for a in $'a.example\n\n0' $'\n0' "$ESC$ESC"; do qt 2 "$a" | has 'go on'; done | tr '\n' ' ')" "1 0 0 "
 # shellcheck disable=SC2016
 stub nmap 'case $* in *-sn*) printf "Nmap scan report for 192.168.7.1\nHost is up\nNmap scan report for 192.168.7.9\nHost is up\n";; *) printf "Host is up\n22/tcp open ssh-of-$4$5\n";; esac'
 is "qt: scan, this network, ports of the chosen host" "$(qt $'5\n' "$DOWN" $'\n\n' "$ESC" $'\n0' | grep -oE '192.168.7.1  router|^22/tcp.*7.9' | sort -u | tr '\n' ',')" "192.168.7.1  router,22/tcp open ssh-of-25s192.168.7.9,"
+stub nmap 'printf "Nmap scan report for 192.168.7.1\nHost is up\nSkipping host 192.168.7.1 due to host timeout\n"'
+is "qt: a host too slow for nmap is not one without open ports" "$(qt $'5\n\n\n' "$ESC" $'\n0' | grep -cE 'ports not checked|no open ports')" 1
+for c in 35 60; do stub curl "echo why-$c >&2; exit $c"; qt 3 $'a.example\n\n0'; done > "$W/out"
+is "qt: a broken connection is not a bad certificate" "$(grep -cE 'why-35|certificate is not' "$W/out")" 2
 stub nmap 'exit 1'; is "qt: scan failed: no empty list" "$(qt $'5\n\n0' | has 'no result')" 1
 is "qt: hash of a file from the list, a folder up with Back" "$(qt 6 "$ESC" $'\n' "$DOWN" $'\n\n0' | tr -d ' \n' | has "$(printf hello | sha256sum | cut -c1-64)")" 1
 is "qt: JSON from a file and as text, in one line or several" "$(qt 81 "$DOWN" $'\n\n0' | has '^  "b": \[$')$(qt 82 $'{"c":1}\n\n0' | has '^  "c": 1$')$(qt 82 $'{\n"d":1\n}\n\n0' | has '^  "d": 1$')" 111
@@ -211,7 +222,8 @@ os.close(fd)
 PY
   term() { TERM=xterm QT_IP=$W/bin/ip QT_FILES=$W/files QT_LANG=en python3 "$W/pty.drive" "$@"; }
   is "qt: Back stops a slow program" "$(term Exit 4 'IP):' $'1.1.1.1\r' first-hop "$ESC" Exit 0)" "1111 in time"
-  is "qt: long text by pages" "$(term Exit 8 'paste text' 1 a.json "$DOWN"$'\r' '20/92' "$DOWN" '40/92' "$ESC" Exit 0)" "111111 in time"
+  is "qt: started without root from the start screen, an answer is not lost" "$(QIN_ROOT=1 term Exit 4 'IP):' $'1.1.1.1\r' first-hop "$ESC" Exit 0)" "1111 in time"
+  is "qt: long text by pages" "$(term Exit 8 'paste text' 1 a.json "$DOWN"$'\r' '21/92' "$DOWN" '42/92' "$ESC" Exit 0)" "111111 in time"
 fi
 
 # --- one list of apps in two places

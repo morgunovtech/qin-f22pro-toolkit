@@ -17,7 +17,8 @@ own. Everything here is defensive or diagnostic and is meant to be pointed at
 
 - **No offensive use.** Do not scan networks, capture traffic, transmit IR, or
   probe devices you do not own or do not have explicit permission to test. The
-  network scan in `qt` asks for an address you type and is intended for your
+  network scan in `qt` starts only when you choose a network: the Wi-Fi the
+  phone is on, or another one by an address you type. It is intended for your
   own or your work network, with permission.
 - **No radio attacks, no card cloning.** This hardware cannot do Wi-Fi monitor
   mode, deauth/rogue-AP detection, or NFC read/clone — and this toolkit does

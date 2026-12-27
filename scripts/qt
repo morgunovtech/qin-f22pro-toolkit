@@ -16,7 +16,7 @@ S_TITLE='Tools'
 MENU=('1  Network: is it all right' '2  DNS records of a name' '3  Website: does it answer' '4  Route (traceroute)'
   '5  Who is on the network' '6  File hash (SHA-256)' '7  Base64 / hex' '8  Pretty-print JSON' '9  Device' 's  SSH to your own host' '0  Exit')
 S_PAUSE='[OK — go on]'
-S_SCROLL='[arrows — scroll, OK — go on] %s/%s'
+S_SCROLL='%s/%s  arrows, then OK'
 S_STOP='(Back stops it)'
 S_ADDR='Dot: 1 for letters, * for digits. # switches letters and digits.'
 S_OTHER='Another: type it'
@@ -32,10 +32,12 @@ S_NET_NOANSWER='no answer'
 S_DNS_ASK='Name (e.g. example.com):'
 S_DNS_NO='DNS did not answer'
 S_DNS_NONAME='there is no such name: %s'
+S_DNS_FAIL='no result for: %s'
 S_DNS_EMPTY='the name exists, but has no A, AAAA, MX or TXT records'
 S_HTTP_ASK='Site (e.g. example.com):'
 S_HTTP_FMT='code %{http_code}\n%{time_total} s, IP %{remote_ip}\n'
 S_HTTP_TLS='the site answers, but its certificate is not accepted'
+S_HTTP_NOTLS='no secure connection:'
 S_HTTP_LATE='no answer in %s s'
 S_HTTP_REFUSED='the connection was refused'
 S_TRACE_ASK='Where to (name or IP):'
@@ -85,7 +87,7 @@ S_TITLE='Инструменты'
 MENU=('1  Сеть: всё ли работает' '2  DNS-записи имени' '3  Сайт: отвечает ли' '4  Маршрут (traceroute)'
   '5  Кто в сети, порты' '6  Хеш файла (SHA-256)' '7  Base64 / hex' '8  JSON красиво' '9  Устройство' 's  SSH на свой хост' '0  Выход')
 S_PAUSE='[OK — дальше]'
-S_SCROLL='[стрелки — листать, OK — дальше] %s/%s'
+S_SCROLL='%s/%s  стрелки, затем OK'
 S_STOP='(Назад — остановить)'
 S_ADDR='Точка: 1 в буквах, * в цифрах. # меняет буквы и цифры.'
 S_OTHER='Другой: ввести'
@@ -100,10 +102,12 @@ S_NET_NOANSWER='нет ответа'
 S_DNS_ASK='Имя (например, example.com):'
 S_DNS_NO='DNS не ответил'
 S_DNS_NONAME='такого имени нет: %s'
+S_DNS_FAIL='не получено: %s'
 S_DNS_EMPTY='имя есть, но записей A, AAAA, MX и TXT у него нет'
 S_HTTP_ASK='Сайт (например, example.com):'
 S_HTTP_FMT='код %{http_code}\n%{time_total} с, IP %{remote_ip}\n'
 S_HTTP_TLS='сайт отвечает, но его сертификат не принят'
+S_HTTP_NOTLS='защищённое соединение не установилось:'
 S_HTTP_LATE='нет ответа за %s с'
 S_HTTP_REFUSED='в соединении отказано'
 S_TRACE_ASK='Куда (имя или IP):'
@@ -171,6 +175,7 @@ keys_away() {
   # shellcheck source=scripts/qin-root.sh
   command -v root >/dev/null || . "${BASH_SOURCE[0]%/*}/qin-root.sh" 2>/dev/null || return 0
   root "$SCREEN" no-keyboard >/dev/null
+  return 0   # the start screen may have asked for root and not got it
 }
 
 # digit KEY — D is the menu key that was meant. The T9 keyboard turns a short press of a digit into a letter of that key,
@@ -280,12 +285,13 @@ run() {
 # show FILE — prints it; what is longer than the screen is read with the arrows.
 show() {
   local n rows at=1 k rest f=$TMP/show
-  size; fold -w "$COLS" "$1" > "$f"; n=$(($(wc -l < "$f"))); rows=$((ROWS-2))
+  size; fold -w "$COLS" "$1" > "$f"; n=$(($(wc -l < "$f"))); rows=$((ROWS-1))   # the last line is the hint
   [ -n "$TTY" ] && [ $n -gt $((rows-2)) ] || { cat "$f"; pause; return $BACK; }
   quiet
   while :; do
     printf '\033[?25l\033[H\033[J'; sed -n "$at,$((at+rows-1))p" "$f"
-    say "$S_SCROLL" $((at+rows-1 < n ? at+rows-1 : n)) "$n"
+    # shellcheck disable=SC2059
+    printf "$S_SCROLL" $((at+rows-1 < n ? at+rows-1 : n)) "$n"
     IFS= read -rsn1 k || break
     case $k in
       '') break;;
@@ -301,14 +307,14 @@ show() {
 }
 
 # ---- The network as the phone sees it.
-# my_net — ME and ROUTER; fails when there is no way out at all.
+# my_net — ME, DEV (the interface) and ROUTER; fails when there is no way out at all.
 my_net() {
   local a
-  a=$("$IP" route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<NF; i++) {if ($i == "via") g=$(i+1); if ($i == "src") s=$(i+1)}} END {if (s) print s, g}')
-  ME=${a%% *}; ROUTER=${a#* }; [ -n "$a" ]
+  a=$("$IP" route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<NF; i++) {if ($i == "via") g=$(i+1); if ($i == "src") s=$(i+1); if ($i == "dev") d=$(i+1)}} END {if (s) print s, d, g}')
+  read -r ME DEV ROUTER <<< "$a"; [ -n "$a" ]
 }
 # address NAME — the IP by the phone's own DNS, the one its apps use.
-address() { ping -c 1 -W 1 -- "$1" 2>/dev/null | sed -n '1s/^PING [^(]*(\([0-9a-fA-F.:]*\)).*/\1/p'; }
+address() { timeout $T ping -c 1 -W 1 -- "$1" 2>/dev/null | sed -n '1s/^PING [^(]*(\([0-9a-fA-F.:]*\)).*/\1/p'; }
 # took HOST — the average time of three pings.
 took() {
   local ms
@@ -338,16 +344,19 @@ dns_lookup() {
   show "$TMP/dns"
 }
 dns_records() {
-  local t a any=''
-  case $(dig +time=$T +tries=1 -q "$1" -t A 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p') in
-    '') echo "$S_DNS_NO"; return 0;;
-    NXDOMAIN) say "$S_DNS_NONAME" "$1"; return 0;;
-  esac
+  local t out st a any='' failed=''
   for t in A AAAA MX TXT; do
-    a=$(dig +time=$T +tries=1 +short -q "$1" -t $t 2>/dev/null | grep -v '^;')
-    [ -z "$a" ] || { any=1; printf -- '-- %s\n%s\n' $t "$a"; }
+    out=$(dig +time=$T +tries=1 +noall +comments +answer -q "$1" -t $t 2>/dev/null)
+    st=$(sed -n 's/.*status: \([A-Z]*\).*/\1/p' <<< "$out")
+    case $st in
+      NOERROR) a=$(grep -v '^;' <<< "$out" | grep . | sed -E 's/^([^[:space:]]+[[:space:]]+){4}//')
+        [ -z "$a" ] || { any=1; printf -- '-- %s\n%s\n' $t "$a"; };;
+      NXDOMAIN) say "$S_DNS_NONAME" "$1"; return 0;;
+      '') [ $t != A ] || { echo "$S_DNS_NO"; return 0; }; failed="$failed $t";;
+      *) failed="$failed $t ($st)";;
+    esac
   done
-  [ -n "$any" ] || echo "$S_DNS_EMPTY"
+  if [ -n "$failed" ]; then say "$S_DNS_FAIL" "${failed# }"; elif [ -z "$any" ]; then echo "$S_DNS_EMPTY"; fi
 }
 
 http_check() {
@@ -362,7 +371,8 @@ http_check() {
       grep -iE '^(server|location|x-build|content-type):' "$TMP/head" | tr -d '\r' | cut -c "1-$COLS";;
     "$BACK") return $BACK;;
     6) u=${u#*://}; say "$S_NOHOST" "${u%%/*}";;
-    7) echo "$S_HTTP_REFUSED";; 28) say "$S_HTTP_LATE" $((T*2));; 35|51|60) echo "$S_HTTP_TLS";;
+    7) echo "$S_HTTP_REFUSED";; 28) say "$S_HTTP_LATE" $((T*2));; 51|60) echo "$S_HTTP_TLS";;
+    35) echo "$S_HTTP_NOTLS"; cat "$TMP/err";;
     *) cat "$TMP/err";;
   esac
   return 0
@@ -372,8 +382,10 @@ trace() {
   local a
   my_net || { echo "$S_NONET"; return; }
   ask "$S_TRACE_ASK" address || return $BACK
-  a=$(address "$REPLY"); [ -n "$a" ] || { say "$S_NOHOST" "$REPLY"; return; }
-  say "$S_TRACE_TO" "$a"; echo "$S_STOP"
+  echo "$S_STOP"
+  run address "$REPLY" > "$TMP/addr"; [ $? != $BACK ] || return $BACK
+  a=$(< "$TMP/addr"); [ -n "$a" ] || { say "$S_NOHOST" "$REPLY"; return; }
+  say "$S_TRACE_TO" "$a"
   run hops "$a"
 }
 hops() { traceroute -n -w 1 -q 1 -m 20 "$1" 2>&1 | tail -n +2; }
@@ -381,10 +393,14 @@ hops() { traceroute -n -w 1 -q 1 -m 20 "$1" 2>&1 | tail -n +2; }
 net_scan() {
   local net hosts=() names=() h rc
   my_net || { echo "$S_NONET"; return; }
+  h=$ME; AT=0
   # shellcheck disable=SC2059
   net=$(printf "$S_SCAN_THIS" "${ME%.*}.0/24")
-  AT=0; pick "$S_SCAN_TITLE" "$net" "$S_SCAN_OTHER" || return $BACK
-  h=$ME
+  # Around an address of a mobile operator or a VPN there are strangers: only Wi-Fi is offered as "this one".
+  case $DEV in
+    wlan*) pick "$S_SCAN_TITLE" "$net" "$S_SCAN_OTHER" || return $BACK;;
+    *) echo "  $S_SCAN_TITLE"; AT=1;;
+  esac
   if [ "$AT" = 1 ]; then ask "$S_SCAN_ASK" address || return $BACK; h=$REPLY; fi
   grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' <<< "$h" || { echo "$S_SCAN_BAD"; return; }
   net=${h%.*}.0/24
@@ -407,7 +423,8 @@ ports() {
   say "$S_SCAN_PORTS" "$1"; echo "$S_STOP"
   run timeout 50 nmap -F -n --host-timeout 25s "$1" > "$TMP/ports" 2>/dev/null; rc=$?
   [ $rc != $BACK ] || return $BACK; [ $rc = 0 ] || { echo "$S_SCAN_FAIL"; return 0; }
-  if ! grep -q 'Host is up' "$TMP/ports"; then say "$S_SCAN_NOHOST" "$1"
+  # nmap ends well also when the host was too slow for it.
+  if grep -q 'host timeout' "$TMP/ports" || ! grep -q 'Host is up' "$TMP/ports"; then say "$S_SCAN_NOHOST" "$1"
   else grep -E '^[0-9]+/(tcp|udp)' "$TMP/ports" || echo "$S_SCAN_NONE"; fi
 }
 
@@ -492,7 +509,7 @@ ssh_host() {
   while IFS= read -r h; do hosts+=("$h"); done < <(awk 'tolower($1) == "host" {for (i=2; i<=NF; i++) if ($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
   AT=0; pick "$S_SSH_TITLE" ${hosts[@]+"${hosts[@]}"} "$S_OTHER" || return $BACK
   h=${hosts[AT]:-}
-  [ -n "$h" ] || { ask "$S_SSH_ASK" || return $BACK; h=$REPLY; }
+  [ -n "$h" ] || { ask "$S_SSH_ASK" address || return $BACK; h=$REPLY; }
   ssh -o ConnectTimeout=$T -- "$h"
 }
 
