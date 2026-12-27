@@ -48,10 +48,6 @@ built-in database by the model number on the back of the set.
 *Remote* on the start screen (`qin-remote`, needs root) reads the remotes you have in IR
 Blaster and sends their codes itself. It shows a remote when it finds these buttons in it:
 
-Two televisions or more are one remote, *TV*, and so are air conditioners: a key sends the codes of
-all of them one after another, about 0.1 s each, and the one the phone is aimed at obeys. Two of them in
-one room both hear it. A key that only some of them have goes to those.
-
 | Kind | Buttons it needs | Signals it can send |
 |---|---|---|
 | TV | `UP`, `DOWN`, `OK` | NEC (`code` without a protocol, or `nec`), Sony 12, 15 and 20 bits, recorded (raw) |
@@ -75,8 +71,7 @@ itself; take them from `TVs/TCL/TCL_65C635K.ir` in Flipper-IRDB and add them as 
 **Midea air conditioners** with a 48-bit remote get the whole state with every button: on or off,
 degrees, mode, speed. A recorded `TEMP+` is always the same degrees, and a recorded `POWER` always
 turns it off. *Remote* knows such a recording by its checksum and builds the signals itself. It keeps
-the state on the phone and shows it at the bottom. `1` always turns on and `9` always turns off; a
-conditioner with a plain on / off button is switched over by either of them. If the conditioner was changed by another remote, press
+the state on the phone and shows it at the bottom. If the conditioner was changed by another remote, press
 any key: it gets everything the phone shows.
 
 ## A Mac by the phone's keys
