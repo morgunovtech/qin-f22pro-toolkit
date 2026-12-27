@@ -215,9 +215,10 @@ from the factory may be the same on other phones; the screen says so while it is
 - **In a hotel**: join its Wi-Fi on the phone, then switch the router on. Your devices see the network they know. If
   that Wi-Fi asks to sign in, the screen says so and its first line opens the page; without a VPN the page opens
   on your other devices too. One sign-in is enough for all; when it runs out, the screen says it again.
-- Whose internet it shares is decided when you switch it on, and is on the screen. In a Wi-Fi: only that one. Mobile
-  data is off meanwhile, airplane mode stays as it is, and a Wi-Fi that is gone is waited for, so nothing is spent in
-  roaming. To share the SIM card, leave the Wi-Fi first: then airplane mode goes off and mobile data on.
+- Whose internet it shares is decided when you switch it on, and is on the screen. In a Wi-Fi: only Wi-Fi, this
+  one or another that the phone knows and joins later. Mobile data is off meanwhile, airplane mode stays as it is, and a
+  Wi-Fi that is gone is waited for, so nothing is spent in roaming. To share the SIM card, switch the router off, leave the
+  Wi-Fi and switch it on again: then airplane mode goes off and mobile data on.
   Switching the router off puts both back.
 - It gives IPv4 only. The names of sites are asked from Cloudflare (`1.1.1.1`), whatever the device has set; in
   a Wi-Fi without a VPN, from the server of that Wi-Fi, because only that one knows the sign-in page. The watch pings `1.1.1.1`,

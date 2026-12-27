@@ -59,7 +59,7 @@ out_ok() {
 # Android's default routes, without ours.
 routes() { ip route show table all 2>/dev/null | grep -vE " table ($T|$ASK)( |\$)"; }
 gw()     { routes | sed -n "s/^default via \([0-9.]*\) dev $1 .*/\1/p" | head -1; }
-# The network below the VPN: the Wi-Fi the router was switched on in and nothing else, or mobile data; without it any other.
+# The network below the VPN: switched on in a Wi-Fi — the Wi-Fi the phone is in, never mobile data; otherwise mobile data first.
 below()  {
   ifs=$(routes | sed -n 's/^default .*dev \([a-z]*[0-9]*\) .*/\1/p' | grep -vE '^(tun|dummy|ap)')
   if wifi; then echo "$ifs" | grep -x "$STA" | head -1; else { echo "$ifs" | grep -v '^wlan'; echo "$ifs"; } | grep . | head -1; fi
@@ -90,7 +90,11 @@ netid() { agent | sed -n 's/.*NetworkAgentInfo{network{\([0-9]*\)}.*/\1/p'; }
 host() {
   now="$(ip -4 addr show "$STA" 2>/dev/null | sed -n 's/.*inet \([0-9./]*\).*/\1/p' | head -1) $(gw "$STA")"
   case $now in "$seen"|' '*|*' ') return;; esac
-  seen=$now; ip route flush table $T 2>/dev/null
+  seen=$now
+  # Only for another one: the devices have no way out until gate.
+  if [ "$now" != "$last" ]; then
+    ip route flush table $T 2>/dev/null; [ -z "$last" ] || say "another Wi-Fi, or another address in it"; last=$now
+  fi
   own=$(agent | sed -n 's/.*DnsAddresses: \[\([^]]*\)\].*/\1/p' | tr -d ' /' | tr ',' '\n' | grep -xE '[0-9]+(\.[0-9]+){3}' | head -1)
   i=$(cmd wifi status 2>/dev/null | sed -n 's/.*Net ID: \([0-9][0-9]*\).*/\1/p' | head -1); wid=${i:-$wid}
 }
@@ -105,13 +109,19 @@ weak() { pass=$(conf Passphrase); [ -z "$pass" ] || [ "$pass" = "$(getprop odm.a
 ap_start() {
   ssid=${QIN_ROUTER_NAME:-$(name)}; pass=${QIN_ROUTER_PASS:-$(conf Passphrase)}
   [ -n "$ssid" ] && [ -n "$pass" ] || { echo "no name or password: Settings, hotspot"; return 1; }
-  case $1$(conf Band) in 2) band=5;; 3) band=any;; *) band=2;; esac
+  case ${1:+low}$(conf Band) in 2) band=5;; 3) band=any;; *) band=2;; esac
   # The way of Android's own switch comes first: a hotspot started by the command goes off after ten minutes with nobody on it,
   # whatever the settings say.
   got=''; [ -n "$1$QIN_ROUTER_NAME$QIN_ROUTER_PASS" ] || got=$(call wifi wifi framework-wifi startTetheredHotspot i32 0 s16 com.android.shell)
   case $got in *'(00000000 00000001'*) ;; *) cmd wifi start-softap "$ssid" wpa2 "$pass" -b $band >/dev/null 2>&1;; esac
   # Android makes the interface anew each time, with IPv6 on it.
   i=0; while [ ! -e "$V6" ] && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.2; done; no_v6
+}
+
+ap_stop() {
+  cmd wifi stop-softap >/dev/null 2>&1
+  i=0; while ap_up && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.5; done
+  ! ap_up || { echo "the hotspot did not stop"; return 1; }
 }
 
 # call SERVICE MODULE JAR METHOD ARGUMENTS — what Android's commands do not have. The number of a method moves with updates of
@@ -193,7 +203,7 @@ unfence() {
   done
   names unrule "$(cat "$D/dns" 2>/dev/null || echo 1.1.1.1)"; rm -f "$D/dns"
   for c in FORWARD INPUT; do while ip6tables -w -D $c -i "$AP" -j DROP 2>/dev/null; do :; done; done
-  [ ! -e "$V6" ] || echo 0 > "$V6"
+  if [ -e "$V6" ]; then echo 0 > "$V6"; fi
 }
 
 # ---- the VPN
@@ -211,11 +221,13 @@ plane() { cmd connectivity airplane-mode "$1" >/dev/null 2>&1; }
 say() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"; [ "$(wc -l < "$LOG")" -lt 2000 ] || { tail -n 1000 "$LOG" > "$LOG.new" && mv "$LOG.new" "$LOG"; }; }
 
 on() {
-  # After a restart the way and the source are those from before; only the owner's hand chooses anew.
+  # The way and the source are chosen anew only after `off`. After a restart, or when it stopped by itself, they are those from
+  # before: a Wi-Fi may be gone at this very moment, and that must not bring the SIM card in.
   old=$(cat "$VIA" "$SRC" 2>/dev/null)
-  [ "$1" = again ] || rm -f "$VIA" "$SRC"
+  [ -e "$ON" ] || rm -f "$VIA" "$SRC"
   new=$(via); echo "$new" > "$VIA"; new=$(src); echo "$new" > "$SRC"
-  [ -z "$old" ] || [ "$old" = "$(cat "$VIA" "$SRC")" ] || unfence
+  # Another way, as after an update: nobody may be on the hotspot while there is no fence.
+  [ -z "$old" ] || [ "$old" = "$(cat "$VIA" "$SRC")" ] || { ap_stop || return 1; unfence; }
   if [ ! -e "$D/was" ]; then echo "$(get airplane_mode_on) $(get mobile_data) $(tun >/dev/null && echo 1 || echo 0) $(cat "$FWD") $(get wifi_on)" > "$D/was"; fi
   : > "$ON"
   fence
@@ -233,9 +245,7 @@ on() {
 
 off() {
   # First nobody is on the hotspot, then the fence goes. The watch waits for the lock meanwhile and finds itself not needed.
-  cmd wifi stop-softap >/dev/null 2>&1
-  i=0; while ap_up && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.5; done
-  ! ap_up || { echo "the hotspot did not stop"; return 1; }
+  ap_stop || return 1
   rm -f "$ON" "$D/pid" "$D/state"
   a=''; m=''; v=''; f=''; net=''; [ ! -s "$D/was" ] || read -r a m v f net < "$D/was"
   # A tunnel that was up before the router stays up.
@@ -265,7 +275,7 @@ air() { o=''; { read -r o < "$NETS/$AP/operstate"; } 2>/dev/null; [ "$o" = up ];
 
 # watch — every few seconds: is each part there, and does a packet come back? What is gone is put up again, the gentle way first.
 watch() {
-  echo $$ > "$D/pid"; noap=0; bad=0; rx=''; seen=''; page=''; at_hotspot=''; at_vpn=''; at_net=''
+  echo $$ > "$D/pid"; noap=0; bad=0; rx=''; seen=''; last=''; page=''; at_hotspot=''; at_vpn=''; at_net=''
   while :; do
     # Under the lock, so that `off` never meets a hotspot that is being put up again.
     lock; [ -e "$ON" ] && [ "$(cat "$D/pid")" = $$ ] || return 0
@@ -332,7 +342,7 @@ status() {
 
 boot() {
   until [ "$(getprop sys.boot_completed)" = 1 ] && [ "$(getprop sys.user.0.ce_available)" = true ]; do sleep 2; done
-  [ ! -e "$ON" ] || on again
+  [ ! -e "$ON" ] || on
 }
 
 # Android's sh keeps its own 9 from the commands it runs, so flock gets a copy; the lock is the same.

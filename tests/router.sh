@@ -21,7 +21,7 @@ qs iptables "me=v4; $tables"; qs ip6tables "me=v6; $tables"
 qs ip 'case "$*" in
   "rule") sed -n "s/^rule iif ap0 pref \([0-9]*\) /\1: from all iif ap0 /p; s/^rule to 1.0.0.1 .* pref \([0-9]*\) /\1: from all to 1.0.0.1 /p" $Q/rules;; "rule add "*) shift 2; echo "rule $*" >> $Q/rules;;
   "rule del pref "*) grep -q "pref $4 " $Q/rules && { grep -v "pref $4 " $Q/rules > $Q/r; cp $Q/r $Q/rules; };;
-  "route replace default "*) case $* in *5102) echo "$*" > $Q/ask;; *) echo "$*" > $Q/way;; esac;; "route replace "*) echo "$*" > $Q/near;; "route flush table 5100") rm -f $Q/way;;
+  "route replace default "*) case $* in *5102) echo "$*" > $Q/ask;; *) echo "$*" > $Q/way;; esac;; "route replace "*) echo "$*" > $Q/near;; "route flush table 5100") echo "way flushed" >> $Q/did; rm -f $Q/way;;
   "route show table all") [ -e $Q/nosim ] || echo "default via 10.0.0.1 dev ccmni0 table 1010 proto static"
     [ ! -e $Q/way ] || sed "s/^route replace //" $Q/way
     [ ! -e $Q/wlan ] || { echo "default via $(cat $Q/wlan).1 dev wlan0 table 1021 proto static"; echo "$(cat $Q/wlan).0/24 dev wlan0 table 1021 proto static scope link"; };;
@@ -118,6 +118,11 @@ life 'echo 10.1.2 > wlan' true; is "router: another Wi-Fi: its own names and gat
 rm "$Q/caps"; qs am 'echo "am $*" >> $Q/did'; : > "$Q/did"; router page; is "router: Android knows of no page: its list of networks" "$(grep -c '^am start -a android.settings.WIFI_SETTINGS$' "$Q/did")" 1
 rm -f "$Q/ap"; life 'rm -f ap; rm -r apex' true; is "router: without the numbers the old command does it" "$(grep -c start-softap "$Q/did")" 1
 : > "$Q/did"; router off; is "router: off after a Wi-Fi: no rules, mobile data as before" "$(grep -vc ' new ' "$Q/rules") $(grep '^svc\|airplane' "$Q/did")" "0 svc data enable"
+router on; mv "$Q/wlan" "$Q/gone"; : > "$Q/did"; router on; is "router: it stopped by itself, the Wi-Fi is gone, switched on again: still no SIM card" "$(router src) $(grep -c 'data enable\|airplane' "$Q/did") $(grep -c ccmni "$Q/rules")" "wifi 0 0"; mv "$Q/gone" "$Q/wlan"
+rm "$Q/data/adb/qin-router/src"; : > "$Q/did"; grep -c . "$Q/rules" > "$Q/n"; : > "$Q/fenced-after"; router boot; is "router: updated while it was on: the hotspot stops before the fence changes" "$(cmp "$Q/n" "$Q/fenced-after" && echo whole) $(grep -c stop-softap "$Q/did") $([ -e "$Q/ap" ] && echo again)" "whole 1 again"
+echo 302 > "$Q/page"; life true true true; is "router: while a sign-in page waits, the way out is not taken away at each look" "$(grep -c 'way flushed' "$Q/did")" 1; echo 204 > "$Q/page"
+sed 's/.*Band.*//' "$Q/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml" > "$Q/x"; cp "$Q/x" "$Q/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml"; life 'rm ap; : > broken; rm -rf apex' true 'rm broken' true true true; is "router: no band in the settings: the second try is in 2.4 GHz too" "$(grep -c 'start-softap.*-b 2$' "$Q/did") $(grep -c 'start-softap.*-b 5$' "$Q/did")" "3 0"
+router off
 rm "$Q/wlan"; : > "$Q/data/adb/qin-router/on"; echo wifi > "$Q/data/adb/qin-router/src"; echo direct > "$Q/data/adb/qin-router/via"; : > "$Q/did"
 router boot; is "router: after a restart, before the Wi-Fi is there: still no SIM card" "$(router src) $(grep -c 'data enable' "$Q/did") $(grep -c ccmni "$Q/rules")" "wifi 0 0"; router off
 mv "$Q/home.conf" "$Q/data/data/org.amnezia.awg/files/"; echo 192.168.7 > "$Q/wlan"; echo 302 > "$Q/page"; router on; life ': > novpn' 'cat data/adb/qin-router/state > seen'
