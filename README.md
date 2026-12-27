@@ -44,6 +44,7 @@ scripts/
   qin-start         the start screen: games, tools, Android or the command line
   qin-root.sh       root for the menus, asked for once per visit
   qin-screen.sh     keeps the screen upright while a menu is open
+  qin-keys.sh       digits held down on the home screen: torch, remote, router
   qin-start-boot.sh opens Termux after a reboot, for the start screen
   qin-remote        TVs, receivers, air conditioners and a Mac by the phone's own keys
   qin-usb           the screen of the USB stick; qin-usb.sh does the work, as root
@@ -200,6 +201,11 @@ the folder `USB` of its storage. To give the disk away again, choose the line ag
 - An `.iso` or `.img` in the folder `ISO` of the phone's storage adds the line *Boot image*:
   the computer gets it read-only, to start or install a system from. An `.iso` that cannot start from a
   disk is shown as a CD; macOS does not read that one.
+
+**Digits held down** (needs root). On Android's home screen hold a digit for a second: **1** the torch, **2** the
+remote, **3** the Wi-Fi router. A short press dials, as before. The dialer flashes by when the digit is let go: the home
+screen of the phone opens it itself. Other digits and actions go into the file `/data/adb/qin-start/keys`, one per line,
+for example `5 org.telegram.messenger`, `4 qin-usb` or `1 -` (nothing on 1); no restart is needed.
 
 **Wi-Fi router** (`qin-router`, needs root). It shares the internet of the phone: the SIM card's, or
 that of the Wi-Fi the phone is in. The name and the password are those of Android's hotspot:
