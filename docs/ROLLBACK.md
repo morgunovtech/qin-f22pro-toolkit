@@ -59,8 +59,12 @@ in this repo — export your own before changing the layout.)
 ## USB stick
 
 `uninstall.sh` takes the line and its script off the phone and leaves the disk, because your files
-are on it: until the phone restarts they are in the folder `USB`. Copy what you need, then
-delete the disk:
+are on it: until the phone restarts they are in the folder `USB`. Copy what you need.
+
+**The folder `USB` is empty, or `uninstall.sh` said that your files are only on the disk?** Do not delete it
+yet: run `install.sh` again, choose *USB stick* and copy the files on a computer.
+
+Only when you have the files, delete the disk:
 
 ```sh
 adb shell su -c 'rm -r /data/adb/qin-usb'

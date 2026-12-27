@@ -190,6 +190,11 @@ the folder `USB` of its storage. To give the disk away again, choose the line ag
 - It also comes back when the cable is out, when you switch it off on the phone, after a
   restart, and after five minutes in which no computer came. Eject first, as with any stick:
   otherwise a file that was still being written may be lost.
+- The computer does not see it: try another cable first. Many only charge, and with one of those the phone
+  vibrates and charges, and nothing else happens. Many computers have only USB-A ports.
+- In Windows eject it from the right-click menu of the disk in Explorer.
+- Tried with macOS, Windows 10 and Linux: files both ways, SHA-256 compared. Not tried: TVs, car radios,
+  starting a computer from a boot image.
 - One file is at most 4 GB: that is FAT32, which Windows, macOS, Linux and most TVs read.
 - A computer that forbids USB sticks forbids this one too.
 - An `.iso` or `.img` in the folder `ISO` of the phone's storage adds the line *Boot image*:
