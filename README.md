@@ -148,7 +148,7 @@ itself, one key for each line:
 2. **Tools**: `qt`.
 3. **Remote**: TVs, receivers and air conditioners by the phone's keys.
 4. **USB stick**: a disk for any computer.
-5. **Wi-Fi router**: the internet of the SIM card for other devices.
+5. **Wi-Fi router**: the internet of the SIM card, or of a hotel's Wi-Fi, for other devices.
 6. **Plain Android**: the usual home screen.
 7. **Command line**: Termux as it was.
 
@@ -212,14 +212,20 @@ from the factory may be the same on other phones; the screen says so while it is
   internet answers. A fallen hotspot is on the air again in two or three seconds; *Breaks* says what fell, when and for how long.
 - A device may leave for another network it knows while the hotspot is down, and stay there: iPhones do. Switch *Auto-Join*
   off for that network on the device if it should not.
-- Switching it on takes the phone out of airplane mode and turns mobile data on; switching it off puts
-  both back.
-- It gives IPv4 only. The names of sites are asked from Cloudflare (`1.1.1.1`), whatever the device has set, and the
-  same address is what the watch pings.
+- **In a hotel**: join its Wi-Fi on the phone, then switch the router on. Your devices see the network they know. If
+  that Wi-Fi asks to sign in, the screen says so and its first line opens the page; without a VPN the page opens
+  on your other devices too. One sign-in is enough for all; when it runs out, the screen says it again.
+- Whose internet it shares is decided when you switch it on, and is on the screen. In a Wi-Fi: only that one. Mobile
+  data is off meanwhile, airplane mode stays as it is, and a Wi-Fi that is gone is waited for, so nothing is spent in
+  roaming. To share the SIM card, leave the Wi-Fi first: then airplane mode goes off and mobile data on.
+  Switching the router off puts both back.
+- It gives IPv4 only. The names of sites are asked from Cloudflare (`1.1.1.1`), whatever the device has set; in
+  a Wi-Fi without a VPN, from the server of that Wi-Fi, because only that one knows the sign-in page. The watch pings `1.1.1.1`,
+  and in a Wi-Fi asks Cloudflare for an empty page.
 - With the app [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-android), a tunnel in it and *Allow
   remote control apps* on in its settings, the devices go out only through that VPN; when it is down they have no
   internet, and nothing goes past it. Of several tunnels it takes the one that is up, or the first by name; a silent one is
-  restarted only if it is the only one. This part has been tested without a phone only.
+  restarted only if it is the only one, otherwise the screen asks you to choose another in AmneziaWG. This part has been tested without a phone only.
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux. Everything in it is done with
 the phone's keys: arrows and OK, or the digit of a line; Back leads one step back and
