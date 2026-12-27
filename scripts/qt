@@ -1,240 +1,534 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# qt — Qin quick tools. Menu by one digit; no root; every network call has a timeout.
-# Checks only addresses you type, and scans only the network you type in. No listening services.
+# qt — Qin quick tools: lists for arrows and OK, or one digit; no root; every network call has a timeout.
+# Checks only addresses you type, and scans only the network you choose. No listening services.
 # Language: English; Russian when LC_ALL / LC_MESSAGES / LANG starts with "ru".
 # QT_LANG=en or QT_LANG=ru overrides the locale.
 
-set -o pipefail   # "cmd | tail || note": the note shows when cmd fails, not only when tail does
+set -o pipefail
 T=5   # seconds per network request
+IP=${QT_IP:-/system/bin/ip}   # Android's own: it tells the phone's address and the router without root
+FILES=${QT_FILES:-$HOME/storage/shared}
 
 # ---- Every word the user sees. English first; the Russian block below overrides it name by
 # ---- name, so a string missing there shows in English. %s is where a value goes.
-S_MENU='  Qin quick tools
-  1  Network: internet, DNS
-  2  DNS lookup
-  3  Check a website (HTTP)
-  4  Route (traceroute)
-  5  Network scan (hosts, ports)
-  6  File hash (SHA-256)
-  7  Base64 / hex
-  8  Pretty-print JSON
-  9  Device
-  s  SSH to your own host
-  0  Exit'
-S_PAUSE='[Enter — menu]'
-S_BADKEY='no menu item %s'
+# ---- With the big letters a line has about 30 places: the lists are cut there.
+S_TITLE='Tools'
+MENU=('1  Network: is it all right' '2  DNS records of a name' '3  Website: does it answer' '4  Route (traceroute)'
+  '5  Who is on the network' '6  File hash (SHA-256)' '7  Base64 / hex' '8  Pretty-print JSON' '9  Device' 's  SSH to your own host' '0  Exit')
+S_PAUSE='[OK — go on]'
+S_SCROLL='%s/%s  arrows, then OK'
+S_STOP='(Back stops it)'
+S_ADDR='Dot: 1 for letters, * for digits. # switches letters and digits.'
+S_OTHER='Another: type it'
+S_NONET='No network: the phone is not connected.'
+S_NOHOST='%s: no such name, or DNS does not answer'
 S_NET_TITLE='== Network =='
-S_NET_NOTE='(Android hides your IP and the Wi-Fi signal from apps — see WiFiAnalyzer)'
-S_NET_ROUTER='Router address to ping (Enter to skip):'
-S_NET_ROUTER_NO='the router did not answer'
-S_NET_INET='-- internet (1.1.1.1):'
+S_NET_ME='this phone: %s'
+S_NET_ROUTER='router %s: '
+S_NET_INET='internet (1.1.1.1): '
+S_NET_DNS='DNS (example.com): '
+S_NET_MS='%.0f ms'
 S_NET_NOANSWER='no answer'
-S_NET_DNS_NO='DNS did not answer'
 S_DNS_ASK='Name (e.g. example.com):'
-S_HTTP_ASK='Address (https://…):'
-S_HTTP_FMT='code %{http_code}, %{time_total} s, IP %{remote_ip}, TLS %{ssl_verify_result}\n'
+S_DNS_NO='DNS did not answer'
+S_DNS_NONAME='there is no such name: %s'
+S_DNS_FAIL='no result for: %s'
+S_DNS_EMPTY='the name exists, but has no A, AAAA, MX or TXT records'
+S_HTTP_ASK='Site (e.g. example.com):'
+S_HTTP_FMT='code %{http_code}\n%{time_total} s, IP %{remote_ip}\n'
+S_HTTP_TLS='the site answers, but its certificate is not accepted'
+S_HTTP_NOTLS='no secure connection:'
+S_HTTP_LATE='no answer in %s s'
+S_HTTP_REFUSED='the connection was refused'
 S_TRACE_ASK='Where to (name or IP):'
-S_SCAN_TITLE='== Network scan (nmap) =='
-S_SCAN_NOTE='Your own or work network only, with permission. Your IP is in WiFiAnalyzer.'
-S_SCAN_ASK='Your IP or gateway (e.g. 192.168.31.1):'
+S_TRACE_TO='-- route to %s, * is a silent hop'
+S_SCAN_TITLE=$'Network scan\n  Only your own network, or\n  one you are allowed to scan'
+S_SCAN_THIS='%s (this one)'
+S_SCAN_OTHER='Another network'
+S_SCAN_ASK='Any address there (e.g. 192.168.31.1):'
 S_SCAN_BAD='need an address like 192.168.1.1'
-S_SCAN_WHO='-- who is on %s (up to ~40 s):'
-S_SCAN_HOST_ASK='Ports of which host? (IP, Enter to stop):'
-S_SCAN_PORTS='-- open ports on %s (top 100, up to ~30 s):'
-S_SCAN_NONE='  no open ports among the top 100'
-S_SCAN_FAIL='  nmap did not finish (not installed, or out of time) — no result'
-S_SCAN_NOHOST='  %s did not answer (off, blocks ping, or too slow) — ports not checked'
-S_HASH_NOTE='Files from ~/storage/shared (once: termux-setup-storage).'
-S_HASH_ASK='File path:'
-S_HASH_NOFILE='no such file: %s'
-S_B64_MODE='1 — encode, 2 — decode:'
+S_SCAN_WHO='-- who is on %s (up to ~40 s)'
+S_SCAN_PICK='On the network: %s. OK — ports'
+S_SCAN_ME='phone'
+S_SCAN_ROUTER='router'
+S_SCAN_NOBODY='nobody answered'
+S_SCAN_PORTS='-- open ports on %s (top 100, up to ~30 s)'
+S_SCAN_NONE='no open ports among the top 100'
+S_SCAN_FAIL='nmap did not finish (not installed, or out of time): no result'
+S_SCAN_NOHOST='%s did not answer (off, blocks ping, or too slow): ports not checked'
+S_FILES_NO=$'Termux does not see the files\n  Android will ask you once'
+S_FILES_ALLOW='Ask for access'
+S_FILES_CANCEL='Not now'
+S_FILES_WAIT='Answer Android: «Allow».'
+S_FILES_STILL='There is still no access to files.'
+S_FILES_EMPTY='(empty)'
+S_B64_TITLE='Base64 / hex'
+S_B64_ENC='Encode'
+S_B64_DEC='Decode'
 S_B64_TEXT='Text:'
-S_JSON_ASK='JSON file path (Enter to paste text):'
-S_JSON_PASTE='Paste JSON, then Ctrl+D:'
+S_B64_BAD='this is not Base64'
+S_JSON_TITLE='JSON'
+S_JSON_FILE='Choose a file'
+S_JSON_TEXT='Type or paste text'
+S_JSON_ASK='JSON, then OK:'
+S_JSON_BAD='this is not JSON:'
 S_DEV_TITLE='== Device =='
 S_DEV_ANDROID='Android %s, security patch %s'
-S_DEV_FREE='free space: %s of %s'
-S_DEV_GB='GB'
+S_DEV_FREE='storage: %s free of %s'
+S_DEV_MEM='memory: %.1f GB free of %.1f'
 S_DEV_TERMUX='Termux: %s, %s packages'
-S_DEV_NOTE='(battery and settings: see the notification shade and Settings — Android hides them from apps)'
-S_SSH_LIST='Hosts from ~/.ssh/config:'
-S_SSH_NONE='  (none: add a Host entry to ~/.ssh/config)'
-S_SSH_ASK='Host:'
+S_DEV_NOTE='(battery: in the notification shade, Android hides it from apps)'
+S_SSH_TITLE='SSH: hosts from ~/.ssh/config'
+S_SSH_ASK='Host (name@address):'
 
 case "${QT_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" in ru*) L=ru;; *) L=en;; esac
 if [ "$L" = ru ]; then
-S_MENU='  Qin quick tools
-  1  Сеть: шлюз, интернет, DNS
-  2  DNS-запрос имени
-  3  Проверить сайт (HTTP)
-  4  Маршрут (traceroute)
-  5  Кто в сети, порты
-  6  Хеш файла (SHA-256)
-  7  Base64 / hex
-  8  JSON красиво
-  9  Устройство
-  s  SSH на свой хост
-  0  Выход'
-S_PAUSE='[Enter — меню]'
-S_BADKEY='нет пункта %s'
+S_TITLE='Инструменты'
+MENU=('1  Сеть: всё ли работает' '2  DNS-записи имени' '3  Сайт: отвечает ли' '4  Маршрут (traceroute)'
+  '5  Кто в сети, порты' '6  Хеш файла (SHA-256)' '7  Base64 / hex' '8  JSON красиво' '9  Устройство' 's  SSH на свой хост' '0  Выход')
+S_PAUSE='[OK — дальше]'
+S_SCROLL='%s/%s  стрелки, затем OK'
+S_STOP='(Назад — остановить)'
+S_ADDR='Точка: 1 в буквах, * в цифрах. # меняет буквы и цифры.'
+S_OTHER='Другой: ввести'
+S_NONET='Сети нет: телефон ни к чему не подключён.'
+S_NOHOST='%s: такого имени нет или DNS не отвечает'
 S_NET_TITLE='== Сеть =='
-S_NET_NOTE='(свой IP и уровень Wi-Fi Android приложениям не показывает — это в WiFiAnalyzer)'
-S_NET_ROUTER='Адрес роутера для ping (Enter — пропустить):'
-S_NET_ROUTER_NO='роутер не ответил'
-S_NET_INET='-- интернет (1.1.1.1):'
+S_NET_ME='этот телефон: %s'
+S_NET_ROUTER='роутер %s: '
+S_NET_INET='интернет (1.1.1.1): '
+S_NET_MS='%.0f мс'
 S_NET_NOANSWER='нет ответа'
-S_NET_DNS_NO='DNS не ответил'
 S_DNS_ASK='Имя (например, example.com):'
-S_HTTP_ASK='Адрес (https://…):'
-S_HTTP_FMT='код %{http_code}, %{time_total} с, IP %{remote_ip}, TLS %{ssl_verify_result}\n'
+S_DNS_NO='DNS не ответил'
+S_DNS_NONAME='такого имени нет: %s'
+S_DNS_FAIL='не получено: %s'
+S_DNS_EMPTY='имя есть, но записей A, AAAA, MX и TXT у него нет'
+S_HTTP_ASK='Сайт (например, example.com):'
+S_HTTP_FMT='код %{http_code}\n%{time_total} с, IP %{remote_ip}\n'
+S_HTTP_TLS='сайт отвечает, но его сертификат не принят'
+S_HTTP_NOTLS='защищённое соединение не установилось:'
+S_HTTP_LATE='нет ответа за %s с'
+S_HTTP_REFUSED='в соединении отказано'
 S_TRACE_ASK='Куда (имя или IP):'
-S_SCAN_TITLE='== Скан сети (nmap) =='
-S_SCAN_NOTE='Только своя или рабочая сеть, с разрешения. Свой IP — в WiFiAnalyzer → «Соединение».'
-S_SCAN_ASK='Твой IP или шлюз (напр. 192.168.31.1):'
+S_TRACE_TO='-- путь до %s, * — узел молчит'
+S_SCAN_TITLE=$'Скан сети\n  Только своя сеть или та,\n  где вам это разрешили'
+S_SCAN_THIS='%s (эта)'
+S_SCAN_OTHER='Другая сеть'
+S_SCAN_ASK='Любой адрес из неё (напр. 192.168.31.1):'
 S_SCAN_BAD='нужен адрес вида 192.168.1.1'
-S_SCAN_WHO='-- кто в сети %s (до ~40 с):'
-S_SCAN_HOST_ASK='Порты какого хоста? (IP, Enter — хватит):'
-S_SCAN_PORTS='-- открытые порты %s (топ-100, до ~30 с):'
-S_SCAN_NONE='  открытых портов из топ-100 не видно'
-S_SCAN_FAIL='  nmap не отработал (не установлен или не уложился во время) — результата нет'
-S_SCAN_NOHOST='  %s не ответил (выключен, не отвечает на ping или слишком медленный) — порты не проверены'
-S_HASH_NOTE='Файлы из ~/storage/shared (нужно разово: termux-setup-storage).'
-S_HASH_ASK='Путь к файлу:'
-S_HASH_NOFILE='нет такого файла: %s'
-S_B64_MODE='1 — закодировать, 2 — раскодировать:'
+S_SCAN_WHO='-- кто в сети %s (до ~40 с)'
+S_SCAN_PICK='В сети: %s. OK — порты'
+S_SCAN_ME='телефон'
+S_SCAN_ROUTER='роутер'
+S_SCAN_NOBODY='никто не ответил'
+S_SCAN_PORTS='-- открытые порты %s (топ-100, до ~30 с)'
+S_SCAN_NONE='открытых портов из топ-100 не видно'
+S_SCAN_FAIL='nmap не отработал (не установлен или не уложился во время): результата нет'
+S_SCAN_NOHOST='%s не ответил (выключен, не отвечает на ping или слишком медленный): порты не проверены'
+S_FILES_NO=$'Termux не видит файлы\n  Android спросит один раз'
+S_FILES_ALLOW='Попросить доступ'
+S_FILES_CANCEL='Не сейчас'
+S_FILES_WAIT='Ответьте Android: «Разрешить».'
+S_FILES_STILL='Доступа к файлам по-прежнему нет.'
+S_FILES_EMPTY='(пусто)'
+S_B64_ENC='Закодировать'
+S_B64_DEC='Раскодировать'
 S_B64_TEXT='Текст:'
-S_JSON_ASK='Путь к JSON-файлу (пусто — вставить текст):'
-S_JSON_PASTE='Вставьте JSON, затем Ctrl+D:'
+S_B64_BAD='это не Base64'
+S_JSON_FILE='Выбрать файл'
+S_JSON_TEXT='Ввести или вставить текст'
+S_JSON_ASK='JSON, затем OK:'
+S_JSON_BAD='это не JSON:'
 S_DEV_TITLE='== Устройство =='
 S_DEV_ANDROID='Android %s, патч %s'
 S_DEV_FREE='место: свободно %s из %s'
-S_DEV_GB='ГБ'
+S_DEV_MEM='память: свободно %.1f из %.1f ГБ'
 S_DEV_TERMUX='Termux: %s, пакетов %s'
-S_DEV_NOTE='(батарея и настройки — в шторке и Настройках: приложению Android их не отдаёт)'
-S_SSH_LIST='Хосты из ~/.ssh/config:'
-S_SSH_NONE='  (нет — добавьте запись Host в ~/.ssh/config)'
-S_SSH_ASK='Хост:'
+S_DEV_NOTE='(батарея — в шторке: приложениям Android её не отдаёт)'
+S_SSH_TITLE='SSH: хосты из ~/.ssh/config'
+S_SSH_ASK='Хост (имя@адрес):'
 fi
 
-# line — reads an answer into REPLY, key by key. The phone's Back comes as Escape: one step back, the code $BACK.
-# An arrow begins with the same byte: it is passed over. Its rest is waited for a moment (the bash of a Mac, where the
-# tests run too, knows whole seconds only).
-ESCAPE=0.2; [ "${BASH_VERSINFO[0]}" -gt 3 ] || ESCAPE=1
-BACK=113   # none of the tools ends with it (dig without an answer: 9), or its words would be wiped off unread
-if [ -t 0 ]; then TTY=$(stty -g); trap 'stty "$TTY"' EXIT; else TTY=''; fi
-line() {
-  local k rest
-  [ -n "$TTY" ] || { IFS= read -r REPLY; return; }
-  REPLY=''; stty -echo -icanon
-  while IFS= read -rsn1 k; do
-    case $k in
-      '') break;;
-      $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
-        case $rest in [[O]*) ;; *) REPLY=''; stty "$TTY"; echo >&2; return $BACK;; esac;;   # Back, also when it is pressed twice
-      $'\177'|$'\b') [ -z "$REPLY" ] || { REPLY=${REPLY%?}; printf '\b \b' >&2; };;
-      *) REPLY+=$k; printf '%s' "$k" >&2;;
-    esac
-  done
-  stty "$TTY"; echo >&2
-}
-ask() { local rc; printf '%s ' "$1" >&2; line; rc=$?; printf '%s' "$REPLY"; [ $rc != $BACK ] || return $BACK; }
-pause() { printf '\n%s ' "$S_PAUSE"; line; }
+# ---- The keys. The phone's Back comes as Escape: one step back, the code $BACK. An arrow begins with the same byte; its
+# ---- rest is waited for a moment (the bash of a Mac, where the tests run too, knows whole seconds only, and does not
+# ---- tell "no key yet" from the end of the input).
+ESCAPE=0.2 AGAIN=0.9; [ "${BASH_VERSINFO[0]}" -gt 3 ] || { ESCAPE=1; AGAIN=1; }
+BACK=113   # none of the programs here ends with it
+RUN=''; TMP=$(mktemp -d) || exit 1
+if [ -t 0 ]; then TTY=$(stty -g); else TTY=''; fi
+trap '[ -z "$RUN" ] || kill -- "-$RUN" 2>/dev/null; rm -rf "$TMP"; [ -z "$TTY" ] || stty "$TTY"; printf "\033[?25h"' EXIT
+trap 'exit 0' HUP TERM INT
+quiet() { [ -z "$TTY" ] || stty -echo -icanon; }
+loud() { [ -z "$TTY" ] || stty "$TTY"; }
+
 # say FORMAT [VALUE...] — a string from the table above with its values, then a newline.
 # The format is always one of the S_ strings, never user input.
 # shellcheck disable=SC2059
 say() { local f=$1; shift; printf -- "$f\n" "$@"; }   # -- : some formats start with "--"
+size() { local s; s=$(stty size 2>/dev/null); s=${s:-24 40}; ROWS=${s% *}; COLS=${s#* }; }
+
+# keys_away — a digit brings the on-screen keyboard up over half of the screen. The start screen has a root shell open and
+# lends it (QIN_ROOT); without it the keyboard stays, and the lists fit into what is left.
+keys_away() {
+  [ -n "$TTY" ] && [ -n "${QIN_ROOT:-}" ] || return 0
+  # shellcheck source=scripts/qin-root.sh
+  command -v root >/dev/null || . "${BASH_SOURCE[0]%/*}/qin-root.sh" 2>/dev/null || return 0
+  root "$SCREEN" no-keyboard >/dev/null
+  return 0   # the start screen may have asked for root and not got it
+}
+
+# digit KEY — D is the menu key that was meant. The T9 keyboard turns a short press of a digit into a letter of that key,
+# English or Russian. Where the locale is not UTF-8, a Russian letter comes as two bytes.
+digit() {
+  local k=$1 more=''
+  case $k in $'\320'|$'\321') IFS= read -rsn1 -t "$ESCAPE" more; k=$k$more;; esac
+  case $k in
+    [0-9]) D=$k; return;;
+    ' '|q|Q) D=0;; ,|.) D=1;; [abcABC]|а|А|б|Б|в|В|г|Г) D=2;; [defDEF]|д|Д|е|Е|ж|Ж|з|З) D=3;; [ghiGHI]|и|И|й|Й|к|К|л|Л) D=4;;
+    [jklJKL]|м|М|н|Н|о|О|п|П) D=5;; [mnoMNO]|р|Р|с|С|т|Т|у|У) D=6;; [prPR]|ф|Ф|х|Х|ц|Ц|ч|Ч) D=7;; s|S) D=s;;
+    [tuvTUV]|ш|Ш|щ|Щ|ъ|Ъ|ы|Ы) D=8;; [wxyzWXYZ]|ь|Ь|э|Э|ю|Ю|я|Я) D=9;; *) D=''; return;;
+  esac
+  # A letter: T9 may send it once more when its time for another press is over. It must not answer the next question.
+  [ -z "$TTY" ] || while IFS= read -rsn1 -t "$AGAIN" _; do :; done
+}
+
+# pick TITLE LINE... — a list for arrows and OK; AT is the number of the chosen line, and where the list opens. Left and
+# right go by pages. A line that begins with a digit is chosen by that digit at once.
+pick() {
+  local title=$1 n top=0 rows k rest i t out s now; shift
+  local lines=("$@"); n=$#; s=${title//[!$'\n']/}
+  [ "$AT" -lt "$n" ] 2>/dev/null || AT=0
+  quiet; size
+  while :; do
+    rows=$((ROWS-4-${#s})); [ $rows -gt 0 ] || rows=1
+    [ "$AT" -ge "$top" ] || top=$AT
+    [ "$AT" -lt $((top+rows)) ] || top=$((AT-rows+1))
+    # One piece, drawn over itself: nothing blinks.
+    out=$'\033[?25l\033[H\033[K\n  '${title//$'\n'/$'\033[K\n'}$'\033[K\n\033[K\n'
+    for ((i=top; i<top+rows && i<n; i++)); do
+      t=${lines[i]:0:$((COLS-4))}
+      if [ "$i" = "$AT" ]; then out+=$' \033[7m '$t$' \033[0m\033[K\n'; else out+="  $t"$'\033[K\n'; fi
+    done
+    printf '%s\033[J' "$out"
+    while :; do
+      IFS= read -rsn1 -t 1 k && break
+      [ $? -gt 128 ] || [ "$ESCAPE${TTY:+t}" = 1t ] || exit 0   # not "no key yet" but the end of the terminal
+      now=$ROWS.$COLS; size; [ "$now" = "$ROWS.$COLS" ] || continue 2
+    done
+    case $k in
+      '') break;;
+      $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
+        case $rest in
+          '[A'|OA) AT=$(((AT+n-1)%n));; '[B'|OB) AT=$(((AT+1)%n));;
+          '[D'|OD) AT=$((AT > rows ? AT-rows : 0));; '[C'|OC) AT=$((AT+rows < n ? AT+rows : n-1));;
+          [[O]*) ;;
+          *) loud; clear; printf '\033[?25h'; return $BACK;;   # also when Back is pressed twice
+        esac;;
+      *) digit "$k"; [ -n "$D" ] || continue
+        for ((i=0; i<n; i++)); do
+          case ${lines[i]} in "$D  "*) AT=$i; keys_away; break 2;; esac
+        done;;
+    esac
+  done
+  loud; clear; printf '\033[?25h'
+}
+
+# ask QUESTION [address] — the answer is in REPLY; Back and an empty answer are $BACK. In an address the keys that give a
+# space or a comma give a dot: T9 has no quick dot of its own.
+ask() {
+  local k rest
+  [ -z "${2:-}" ] || echo "$S_ADDR"
+  printf '%s ' "$1"; REPLY=''; quiet
+  while IFS= read -rsn1 k; do
+    case $k in
+      '') break;;
+      $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
+        case $rest in [[O]*) ;; *) REPLY=''; break;; esac;;
+      $'\177'|$'\b') [ -z "$REPLY" ] || { REPLY=${REPLY%?}; printf '\b \b'; };;
+      *) if [ -n "${2:-}" ]; then
+          case $k in ' '|,|.) k=.; case $REPLY in ''|*.) continue;; esac;; esac
+        fi
+        REPLY+=$k; printf '%s' "$k";;
+    esac
+  done
+  loud; echo
+  [ -n "$REPLY" ] || return $BACK
+  keys_away
+}
+
+# pause — OK or Back leads on; other keys do nothing.
+pause() {
+  local k
+  printf '\n%s ' "$S_PAUSE"; quiet
+  while IFS= read -rsn1 k; do
+    case $k in '') break;; $'\033') k=''; IFS= read -rsn2 -t "$ESCAPE" k; case $k in [[O]*) ;; *) break;; esac;; esac
+  done
+  loud
+}
+
+# run COMMAND... — Back stops it: the phone has no Ctrl+C.
+run() {
+  local k rest rc=''
+  [ -n "$TTY" ] || { "$@" </dev/null; return; }
+  quiet; set -m; "$@" </dev/null & RUN=$!; set +m
+  while kill -0 "$RUN" 2>/dev/null; do
+    IFS= read -rsn1 -t "$ESCAPE" k || continue
+    [ "$k" = $'\033' ] || continue
+    rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
+    case $rest in [[O]*) ;; *) rc=$BACK; kill -- "-$RUN" 2>/dev/null; break;; esac
+  done
+  wait "$RUN" 2>/dev/null; rc=${rc:-$?}
+  RUN=''; loud; return "$rc"
+}
+
+# show FILE — prints it; what is longer than the screen is read with the arrows.
+show() {
+  local n rows at=1 k rest f=$TMP/show
+  size; fold -w "$COLS" "$1" > "$f"; n=$(($(wc -l < "$f"))); rows=$((ROWS-1))   # the last line is the hint
+  [ -n "$TTY" ] && [ $n -gt $((rows-2)) ] || { cat "$f"; pause; return $BACK; }
+  quiet
+  while :; do
+    printf '\033[?25l\033[H\033[J'; sed -n "$at,$((at+rows-1))p" "$f"
+    # shellcheck disable=SC2059
+    printf "$S_SCROLL" $((at+rows-1 < n ? at+rows-1 : n)) "$n"
+    IFS= read -rsn1 k || break
+    case $k in
+      '') break;;
+      $'\033') rest=''; IFS= read -rsn2 -t "$ESCAPE" rest
+        case $rest in
+          '[A'|OA|'[D'|OD) at=$((at > rows ? at-rows : 1));;
+          '[B'|OB|'[C'|OC) [ $((at+rows)) -gt "$n" ] || at=$((at+rows));;
+          [[O]*) ;; *) break;;
+        esac;;
+    esac
+  done
+  loud; printf '\033[?25h'; return $BACK
+}
+
+# ---- The network as the phone sees it.
+# my_net — ME, DEV (the interface) and ROUTER; fails when the phone is in no network.
+my_net() {
+  local a way
+  # Without a way out there may still be a network of its own, as that of a machine: then the first one is taken.
+  for way in 'get 1.1.1.1' 'show scope link'; do
+    # shellcheck disable=SC2086
+    a=$("$IP" route $way 2>/dev/null | awk '!s {for (i=1; i<NF; i++) {if ($i == "via") g=$(i+1); if ($i == "src") s=$(i+1); if ($i == "dev") d=$(i+1)}} END {if (s) print s, d, g}')
+    [ -z "$a" ] || break
+  done
+  read -r ME DEV ROUTER <<< "$a"; [ -n "$a" ]
+}
+# address NAME — the IP by the phone's own DNS, the one its apps use.
+address() { timeout $T ping -c 1 -W 1 -- "$1" 2>/dev/null | sed -n '1s/^PING [^(]*(\([0-9a-fA-F.:]*\)).*/\1/p'; }
+# took HOST — the average time of three pings.
+took() {
+  local ms
+  ms=$(ping -c 3 -i 0.3 -W 2 "$1" 2>/dev/null | awk -F/ '/^(rtt|round-trip)/ {print $5}')
+  if [ -n "$ms" ]; then LC_ALL=C say "$S_NET_MS" "$ms"; else echo "$S_NET_NOANSWER"; fi
+}
 
 net_status() {
   echo "$S_NET_TITLE"
-  echo "$S_NET_NOTE"
-  r=$(ask "$S_NET_ROUTER") || return $BACK
-  [ -n "$r" ] && { ping -c 3 -W 2 "$r" | tail -2 || echo "$S_NET_ROUTER_NO"; }
-  echo "$S_NET_INET"; ping -c 2 -W 2 1.1.1.1 | tail -1 || echo "$S_NET_NOANSWER"
-  echo "-- DNS (dig example.com):"; dig +time=$T +tries=1 +short example.com || echo "$S_NET_DNS_NO"
+  my_net || { echo "$S_NONET"; return; }
+  say "$S_NET_ME" "$ME"
+  run net_answers
+}
+net_answers() {
+  local a
+  # shellcheck disable=SC2059
+  [ -z "$ROUTER" ] || { printf "$S_NET_ROUTER" "$ROUTER"; took "$ROUTER"; }
+  printf '%s' "$S_NET_INET"; took 1.1.1.1
+  printf '%s' "$S_NET_DNS"; a=$(address example.com); echo "${a:-$S_NET_NOANSWER}"
 }
 
 dns_lookup() {
-  h=$(ask "$S_DNS_ASK") || return $BACK; [ -z "$h" ] && return $BACK
-  for t in A AAAA MX TXT; do echo "-- $t"; dig +time=$T +tries=1 +short "$h" "$t"; done
+  local h
+  my_net || { echo "$S_NONET"; return; }
+  ask "$S_DNS_ASK" address || return $BACK; h=$REPLY
+  run dns_records "$h" > "$TMP/dns" || return
+  show "$TMP/dns"
+}
+dns_records() {
+  local t out st a any='' failed=''
+  for t in A AAAA MX TXT; do
+    out=$(dig +time=$T +tries=1 +noall +comments +answer -q "$1" -t $t 2>/dev/null)
+    st=$(sed -n 's/.*status: \([A-Z]*\).*/\1/p' <<< "$out")
+    case $st in
+      NOERROR) a=$(grep -v '^;' <<< "$out" | grep . | sed -E 's/^([^[:space:]]+[[:space:]]+){4}//')
+        [ -z "$a" ] || { any=1; printf -- '-- %s\n%s\n' $t "$a"; };;
+      NXDOMAIN) say "$S_DNS_NONAME" "$1"; return 0;;
+      '') [ $t != A ] || { echo "$S_DNS_NO"; return 0; }; failed="$failed $t";;
+      *) failed="$failed $t ($st)";;
+    esac
+  done
+  if [ -n "$failed" ]; then say "$S_DNS_FAIL" "${failed# }"; elif [ -z "$any" ]; then echo "$S_DNS_EMPTY"; fi
 }
 
 http_check() {
-  u=$(ask "$S_HTTP_ASK") || return $BACK; [ -z "$u" ] && return $BACK
+  local u rc
+  my_net || { echo "$S_NONET"; return; }
+  ask "$S_HTTP_ASK" address || return $BACK; u=$REPLY
   case "$u" in http://*|https://*) ;; *) u="https://$u";; esac
-  curl -sS -o /dev/null -m $((T*2)) -w "$S_HTTP_FMT" "$u"
-  curl -sSI -m $((T*2)) "$u" | grep -iE '^(server|location|x-build|content-type):'
+  run curl -sS -o /dev/null -D "$TMP/head" -m $((T*2)) -w "$S_HTTP_FMT" --url "$u" > "$TMP/http" 2> "$TMP/err"; rc=$?
+  case $rc in
+    0) cat "$TMP/http"; size
+      # A redirect may be longer than the whole screen.
+      grep -iE '^(server|location|x-build|content-type):' "$TMP/head" | tr -d '\r' | cut -c "1-$COLS";;
+    "$BACK") return $BACK;;
+    6) u=${u#*://}; say "$S_NOHOST" "${u%%/*}";;
+    7) echo "$S_HTTP_REFUSED";; 28) say "$S_HTTP_LATE" $((T*2));; 51|60) echo "$S_HTTP_TLS";;
+    35) echo "$S_HTTP_NOTLS"; cat "$TMP/err";;
+    *) cat "$TMP/err";;
+  esac
+  return 0
 }
 
 trace() {
-  h=$(ask "$S_TRACE_ASK") || return $BACK; [ -z "$h" ] && return $BACK
-  traceroute -w 2 -q 1 -m 20 "$h"
+  local a
+  my_net || { echo "$S_NONET"; return; }
+  ask "$S_TRACE_ASK" address || return $BACK
+  echo "$S_STOP"
+  run address "$REPLY" > "$TMP/addr"; [ $? != $BACK ] || return $BACK
+  a=$(< "$TMP/addr"); [ -n "$a" ] || { say "$S_NOHOST" "$REPLY"; return; }
+  say "$S_TRACE_TO" "$a"
+  run hops "$a"
+}
+# Without the title; cat passes every hop on as it comes.
+hops() {
+  traceroute -n -w 1 -q 1 -m 20 "$1" 2>&1 | { IFS= read -r a; case $a in 'traceroute to '*) ;; *) printf '%s\n' "$a";; esac; cat; }
 }
 
 net_scan() {
-  echo "$S_SCAN_TITLE"
-  echo "$S_SCAN_NOTE"
-  ip=$(ask "$S_SCAN_ASK") || return $BACK; [ -z "$ip" ] && return $BACK
-  case "$ip" in *.*.*.*) base="${ip%.*}.0/24";; *) echo "$S_SCAN_BAD"; return;; esac
-  say "$S_SCAN_WHO" "$base"
-  # A failed or timed-out nmap says so, never "no hosts" or "no open ports".
-  out=$(timeout 70 nmap -sn -n --host-timeout 5s "$base" 2>/dev/null) || { echo "$S_SCAN_FAIL"; return; }
-  printf '%s\n' "$out" | awk '/scan report/{ip=$NF} /Host is up/{print "  "ip}'
-  h=$(ask "$S_SCAN_HOST_ASK") || return $BACK; [ -z "$h" ] && return $BACK
-  say "$S_SCAN_PORTS" "$h"
-  out=$(timeout 50 nmap -F -n --host-timeout 25s "$h" 2>/dev/null) || { echo "$S_SCAN_FAIL"; return; }
-  case "$out" in
-    *"Host is up"*) printf '%s\n' "$out" | grep -E '[0-9]+/(tcp|udp)' || echo "$S_SCAN_NONE";;
-    *) say "$S_SCAN_NOHOST" "$h";;
+  local net hosts=() names=() h rc
+  my_net || { echo "$S_NONET"; return; }
+  h=$ME; AT=0
+  # shellcheck disable=SC2059
+  net=$(printf "$S_SCAN_THIS" "${ME%.*}.0/24")
+  # Around an address of a mobile operator or a VPN there are strangers: only Wi-Fi is offered as "this one".
+  case $DEV in
+    wlan*) pick "$S_SCAN_TITLE" "$net" "$S_SCAN_OTHER" || return $BACK;;
+    *) echo "  $S_SCAN_TITLE"; AT=1;;
   esac
+  if [ "$AT" = 1 ]; then ask "$S_SCAN_ASK" address || return $BACK; h=$REPLY; fi
+  grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' <<< "$h" || { echo "$S_SCAN_BAD"; return; }
+  net=${h%.*}.0/24
+  say "$S_SCAN_WHO" "$net"; echo "$S_STOP"
+  # A failed or timed-out nmap says so, never "no hosts" or "no open ports".
+  run timeout 70 nmap -sn -n --host-timeout 5s "$net" > "$TMP/scan" 2>/dev/null; rc=$?
+  [ $rc != $BACK ] || return $BACK; [ $rc = 0 ] || { echo "$S_SCAN_FAIL"; return; }
+  while IFS= read -r h; do
+    hosts+=("$h")
+    case $h in "$ME") h="$h  $S_SCAN_ME";; "$ROUTER") h="$h  $S_SCAN_ROUTER";; esac; names+=("$h")
+  done < <(awk '/scan report/ {ip=$NF} /Host is up/ {print ip}' "$TMP/scan")
+  [ ${#hosts[@]} -gt 0 ] || { echo "$S_SCAN_NOBODY"; return; }
+  AT=0
+  # shellcheck disable=SC2059
+  while pick "$(printf "$S_SCAN_PICK" ${#hosts[@]})" "${names[@]}"; do ports "${hosts[AT]}" && pause; done
+  return $BACK
+}
+ports() {
+  local rc
+  say "$S_SCAN_PORTS" "$1"; echo "$S_STOP"
+  run timeout 50 nmap -F -n --host-timeout 25s "$1" > "$TMP/ports" 2>/dev/null; rc=$?
+  [ $rc != $BACK ] || return $BACK; [ $rc = 0 ] || { echo "$S_SCAN_FAIL"; return 0; }
+  # nmap ends well also when the host was too slow for it.
+  if grep -q 'host timeout' "$TMP/ports" || ! grep -q 'Host is up' "$TMP/ports"; then say "$S_SCAN_NOHOST" "$1"
+  else grep -E '^[0-9]+/(tcp|udp)' "$TMP/ports" || echo "$S_SCAN_NONE"; fi
+}
+
+# ---- Files: chosen from a list, a path is not for a keypad.
+# file — FILE is the chosen one. Back goes one folder up, and from the top one to the menu.
+file() {
+  local dir e names
+  if [ ! -r "$FILES/." ]; then
+    AT=0; pick "$S_FILES_NO" "$S_FILES_ALLOW" "$S_FILES_CANCEL" && [ "$AT" = 0 ] || return $BACK
+    echo "$S_FILES_WAIT"; echo "$S_STOP"
+    run file_access || { [ $? != $BACK ] || return $BACK; echo "$S_FILES_STILL"; return 1; }
+  fi
+  dir=$FILES; [ ! -d "$dir/Download" ] || dir=$dir/Download
+  while :; do
+    names=()
+    for e in "$dir"/*/; do [ ! -d "$e" ] || { e=${e%/}; names+=("${e##*/}/"); }; done
+    for e in "$dir"/*; do [ ! -f "$e" ] || names+=("${e##*/}"); done
+    [ ${#names[@]} -gt 0 ] || names=("$S_FILES_EMPTY")
+    AT=0; e=${dir#"$FILES"}
+    if pick "${e:-/}" "${names[@]}"; then
+      e=${names[AT]}
+      case $e in */) dir=$dir/${e%/};; *) FILE=$dir/$e; [ ! -f "$FILE" ] || return 0;; esac
+    elif [ "$dir" = "$FILES" ]; then return $BACK
+    else dir=${dir%/*}; fi
+  done
+}
+file_access() {
+  local i
+  echo y | termux-setup-storage >/dev/null 2>&1
+  for ((i=0; i<60; i++)); do [ ! -r "$FILES/." ] || return 0; sleep 1; done
+  return 1
 }
 
 hash_file() {
-  echo "$S_HASH_NOTE"
-  f=$(ask "$S_HASH_ASK") || return $BACK; [ -z "$f" ] && return $BACK
-  [ -f "$f" ] || { say "$S_HASH_NOFILE" "$f"; return; }
-  sha256sum "$f"; md5sum "$f"; ls -l "$f"
+  local s
+  file || return
+  # In fours: that is how two of them are compared by eye.
+  echo "${FILE##*/}"; echo '-- SHA-256'
+  run sha256sum -- "$FILE" > "$TMP/sum" || return; s=$(< "$TMP/sum"); four "${s%% *}"
+  echo '-- MD5'; run md5sum -- "$FILE" > "$TMP/sum" || return; s=$(< "$TMP/sum"); four "${s%% *}"
 }
+four() { printf '%s\n' "${1#\\}" | sed 's/..../& /g' | fold -w 20; }
 
 b64() {
-  m=$(ask "$S_B64_MODE") || return $BACK
-  s=$(ask "$S_B64_TEXT") || return $BACK
-  # A short press of 2 on the T9 keyboard is a letter, as in the menu below.
-  case $m in 2|[aA]*|а*|А*) printf '%s' "$s" | base64 -d; echo;; *) printf '%s' "$s" | base64;; esac
-  echo "hex:"; printf '%s' "$s" | od -An -tx1 | tr -s ' '
+  local dec
+  AT=0; pick "$S_B64_TITLE" "1  $S_B64_ENC" "2  $S_B64_DEC" || return $BACK; dec=$AT
+  ask "$S_B64_TEXT" || return $BACK
+  if [ "$dec" = 1 ]; then
+    printf '%s' "$REPLY" | base64 -d > "$TMP/b64" 2>/dev/null || { echo "$S_B64_BAD"; return; }
+    # Whatever is inside must not command the terminal.
+    { tr -d '\000-\010\013-\037\177' < "$TMP/b64"; echo; echo '-- hex'; od -An -v -tx1 "$TMP/b64" | tr -s ' '; } > "$TMP/out"
+  else
+    { printf '%s' "$REPLY" | base64 | tr -d '\n'; echo; echo '-- hex'; printf '%s' "$REPLY" | od -An -v -tx1 | tr -s ' '; } > "$TMP/out"
+  fi
+  show "$TMP/out"
 }
 
 json_fmt() {
-  f=$(ask "$S_JSON_ASK") || return $BACK
-  if [ -n "$f" ]; then jq . "$f"; else echo "$S_JSON_PASTE"; jq .; fi
+  AT=0; pick "$S_JSON_TITLE" "1  $S_JSON_FILE" "2  $S_JSON_TEXT" || return $BACK
+  if [ "$AT" = 0 ]; then file || return
+  else
+    # Pasted text has many lines: it ends where it has become JSON, or with an empty line.
+    FILE=$TMP/typed; : > "$FILE"
+    ask "$S_JSON_ASK" || return $BACK
+    while printf '%s\n' "$REPLY" >> "$FILE"; ! jq . "$FILE" >/dev/null 2>&1; do ask '>' || break; done
+  fi
+  if run jq . "$FILE" > "$TMP/json" 2> "$TMP/err"; then show "$TMP/json"
+  else [ $? != $BACK ] || return $BACK; echo "$S_JSON_BAD"; tail -1 "$TMP/err"; fi
 }
 
 device() {
   echo "$S_DEV_TITLE"
   say "$S_DEV_ANDROID" "$(getprop ro.build.version.release)" "$(getprop ro.build.version.security_patch)"
   df -h "$HOME" 2>/dev/null | awk -v f="$S_DEV_FREE" 'NR==2 {printf f "\n", $4, $2}'
-  awk -v u="$S_DEV_GB" '/MemTotal|MemAvailable/ {printf "%s %.1f %s\n", $1, $2/1048576, u}' /proc/meminfo
-  say "$S_DEV_TERMUX" "$(dpkg-query -W -f='${Version}' termux-tools 2>/dev/null)" "$(dpkg-query -W 2>/dev/null | wc -l)"
+  LC_ALL=C awk -v f="$S_DEV_MEM" '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2} END {if (t) printf f "\n", a/1048576, t/1048576}' /proc/meminfo 2>/dev/null
+  say "$S_DEV_TERMUX" "$(dpkg-query -W -f='${Version}' termux-tools 2>/dev/null)" "$(($(dpkg-query -W 2>/dev/null | wc -l)))"
   echo "$S_DEV_NOTE"
 }
 
 ssh_host() {
-  echo "$S_SSH_LIST"; grep -i '^Host ' ~/.ssh/config 2>/dev/null | awk '{print "  " $2}' || echo "$S_SSH_NONE"
-  h=$(ask "$S_SSH_ASK") || return $BACK; [ -z "$h" ] && return $BACK
-  ssh -o ConnectTimeout=$T "$h"
+  local hosts=() h
+  while IFS= read -r h; do hosts+=("$h"); done < <(awk 'tolower($1) == "host" {for (i=2; i<=NF; i++) if ($i !~ /[*?!]/) print $i}' ~/.ssh/config 2>/dev/null)
+  AT=0; pick "$S_SSH_TITLE" ${hosts[@]+"${hosts[@]}"} "$S_OTHER" || return $BACK
+  h=${hosts[AT]:-}
+  [ -n "$h" ] || { ask "$S_SSH_ASK" address || return $BACK; h=$REPLY; }
+  ssh -o ConnectTimeout=$T -- "$h"
 }
 
-while true; do
-  clear
-  printf '%s\n' "$S_MENU"
-  k=$(ask ">")
-  # The phone's T9 keyboard turns a short press of a digit into the first letter on that key, English or Russian,
-  # and may send it twice. Russian letters stand outside the brackets: there they need a UTF-8 locale.
-  case "$k" in
-    1|[,.]*) net_status;; 2|[aA]*|а*|А*) dns_lookup;; 3|[dD]*|д*|Д*) http_check;; 4|[gG]*|и*|И*) trace;;
-    5|[jJ]*|м*|М*) net_scan;; 6|[mM]*|р*|Р*) hash_file;; 7|[pP]*|ф*|Ф*) b64;; 8|[tT]*|ш*|Ш*) json_fmt;; 9|[wW]*|ь*|Ь*) device;;
-    s|S) ssh_host;;
-    0|q|"") exit 0;;
-    *) say "$S_BADKEY" "$k";;
+at=0
+while :; do
+  clear; AT=$at
+  pick "$S_TITLE" "${MENU[@]}" || exit 0
+  at=$AT
+  case ${MENU[at]%% *} in
+    1) net_status;; 2) dns_lookup;; 3) http_check;; 4) trace;; 5) net_scan;; 6) hash_file;; 7) b64;; 8) json_fmt;;
+    9) device;; s) ssh_host;; 0) exit 0;;
   esac
   # Out of a question with Back or an empty answer: there is nothing to read, the menu comes at once.
   [ $? = $BACK ] || pause
