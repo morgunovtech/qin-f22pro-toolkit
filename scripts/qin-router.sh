@@ -96,8 +96,8 @@ host() {
     ip route flush table $T 2>/dev/null; [ -z "$last" ] || say "another Wi-Fi, or another address in it"; last=$now; moved=1
   fi
   # The same Wi-Fi may name another server of names; an empty answer is not one.
-  dns=$(agent | sed -n 's/.*DnsAddresses: \[\([^]]*\)\].*/\1/p' | tr -d ' /' | tr ',' '\n' | grep -xE '[0-9]+(\.[0-9]+){3}' | head -1)
-  [ -z "$dns" ] && [ -z "$moved" ] || own=$dns
+  named=$(agent | sed -n 's/.*DnsAddresses: \[\([^]]*\)\].*/\1/p' | tr -d ' /' | tr ',' '\n' | grep -xE '[0-9]+(\.[0-9]+){3}' | head -1)
+  [ -z "$named" ] && [ -z "$moved" ] || own=$named
   i=$(cmd wifi status 2>/dev/null | sed -n 's/.*Net ID: \([0-9][0-9]*\).*/\1/p' | head -1); wid=${i:-$wid}
 }
 clients() { ip neigh show dev "$AP" 2>/dev/null | grep -c -E 'REACHABLE|DELAY|PROBE|STALE'; }
