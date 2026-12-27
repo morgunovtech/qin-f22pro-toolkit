@@ -37,12 +37,15 @@ trap 'printf "\033[?25h"' EXIT; trap 'exit 0' HUP TERM INT
 
 # Drawn over itself: wiping the screen for every arrow makes it blink.
 draw() {
-  local i
-  printf '\033[?25l\033[H\n\n'
+  local i gap='\n'
+  # Without root nobody puts the keyboard away, and half of the screen is left: the lines come closer.
+  if [ "${size% *}" -lt $((2*${#ITEMS[@]}+5)) ] 2>/dev/null; then gap=''; fi
+  # shellcheck disable=SC2059
+  printf "\033[?25l\033[H\n$gap"
   for i in "${!ITEMS[@]}"; do
-    if [ "$i" = "$at" ]; then printf '  \033[7m %s  %s \033[0m\033[K\n\n' $((i+1)) "${ITEMS[i]}"; else printf '   %s  %s\033[K\n\n' $((i+1)) "${ITEMS[i]}"; fi
+    if [ "$i" = "$at" ]; then printf "  \033[7m %s  %s \033[0m\033[K\n$gap" $((i+1)) "${ITEMS[i]}"; else printf "   %s  %s\033[K\n$gap" $((i+1)) "${ITEMS[i]}"; fi
   done
-  printf '\n  %s\n' "$HINT"
+  printf '\033[K\n  %s\033[J' "$HINT"
 }
 
 # choose — sets `at`. The phone's T9 keyboard turns a short press of a digit into the first letter on that key.

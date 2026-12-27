@@ -165,7 +165,7 @@ example, delete the line `extra-keys = []` in `~/.termux/termux.properties` and 
 Rows you had set up before are kept in `~/.config/qin-f22pro/extra-keys`.
 
 The letters in Termux are bigger than its own: 32 instead of 22. Pinch the terminal to
-change that; the installer keeps the size you chose. The Back key leads one step back
+make them larger still; made smaller, they are 32 again after a restart of the phone. The Back key leads one step back
 in a menu; for that it is Escape in Termux.
 
 **`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux. Everything in it is done with

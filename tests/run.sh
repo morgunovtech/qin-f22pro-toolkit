@@ -129,6 +129,17 @@ fbase 'font off' >/dev/null; is "font: as before" "$(grep -c fontsize "$X") $(gr
 xml '    <string name="fontsize">26</string>' > "$X"; cp "$X" "$W/x"; is "font: the owner's size stays" "$(fbase 'font on'; fbase 'font off'; cmp "$X" "$W/x" && echo same)" "same"
 rm "$X"; fbase 'font on' >/dev/null; sed 's/>32</>40</' "$X" > "$W/x"; cp "$W/x" "$X"; fbase 'font off'; is "font: changed later by the owner, stays" "$(grep -c '>40<' "$X") $(ls "$W/fk")" "1 "
 
+rm -r "$X" "$W/fk"; fbase 'font on' >/dev/null; sed 's/>32</>18</' "$X" > "$W/x"; cp "$W/x" "$X"; cp "$X" "$W/x1"; fbase 'font on' >/dev/null
+is "font: ours made smaller by a pinch is set again, once" "$(grep -c fontsize "$X") $(grep -c '>32<' "$X")" "1 1"
+# after a start of the phone, before Termux opens: ours only, and only when it is smaller
+mkdir -p "$W/sys" "$W/ct/shared_prefs" "$W/ct/files/home/.config/qin-f22pro"; Y=$W/ct/shared_prefs/com.termux_preferences.xml
+# shellcheck disable=SC2016
+printf '#!/bin/bash\ncase "$*" in *boot_completed) echo 1;; *ce_available) echo true;; esac\n' > "$W/sys/getprop"
+printf '#!/bin/bash\necho "mCurrentFocus com.termux/x"\n' > "$W/sys/dumpsys"; chmod +x "$W/sys/"*
+boot() { QIN_SYS=$W/sys QIN_TERMUX=$W/ct sh scripts/qin-start-boot.sh; sed -n 's/.*fontsize">\([0-9]*\)<.*/\1/p' "$Y"; }
+stub sleep ''; cp "$W/x1" "$Y"; got=$(boot); : > "$W/ct/files/home/.config/qin-f22pro/font-size"; got="$got $(boot)"; sed 's/>18</>40</' "$W/x1" > "$Y"; got="$got $(boot)"; rm "$W/bin/sleep"
+is "font: after a start of the phone ours is back, the owner's stays" "$got $(tail -1 "$Y")" "18 32 40 </map>"
+
 # qin.sh reads qin-host.sh: a function of the same name would take the place of the one there
 names() { grep -oE '^[a-z_]+\(\)' "$1" | sort -u; }
 is "no function of qin-host.sh is replaced in qin.sh" "$(comm -12 <(names scripts/qin-host.sh) <(names scripts/qin.sh))" ""
@@ -140,6 +151,8 @@ start() { rm -f "$W/bin/games" "$W/bin/qt"; for x in "$@"; do stub "$x" 'exit 0'
 is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command line,"
 is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
 is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
+start_rows() { stub stty "echo $1 40"; for x in games qt; do stub $x 'exit 0'; done; printf '%s' 9 | QT_LANG=en QIN_START_WAIT=1 bash "$W/t/qin-start" 2>/dev/null | sed $'s/\033\\[?25l/\\\n@/g' | sed -n '/^@/,/arrows and OK/p' | awk '/^@/ {n=0} {n++} END {print n}'; }
+is "start: the list fits also above the keyboard" "$(start_rows 22) $(start_rows 8)" "12 7"; stub stty 'echo 40 40'
 
 # --- qt: driven key by key, as from the phone. UP, DOWN, ESC: what its arrows and Back send.
 UP=$'\033[A'; DOWN=$'\033[B'; ESC=$'\033'
