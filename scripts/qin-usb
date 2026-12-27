@@ -52,7 +52,7 @@ look() {
     unread) TEXT=$UNREAD; ITEMS=("$GIVE"); ACTS=(on);;
     *) TEXT="$FAILED"$'\n  '"$now";;
   esac
-  case $now in waiting|phone*|unread) IMAGES=$(root "$USB" images); [ -z "$IMAGES" ] || { ITEMS+=("$BOOT"); ACTS+=(images); };; esac
+  case $now in none|waiting|phone*|unread) IMAGES=$(root "$USB" images); [ -z "$IMAGES" ] || { ITEMS+=("$BOOT"); ACTS+=(images); };; esac
   ITEMS+=("$EXIT"); ACTS+=(quit)
 }
 
@@ -72,7 +72,7 @@ choose() {
         esac;;
       # The T9 keyboard turns a short press of a digit into a letter of that key.
       0|' ') n=$((${#ITEMS[@]}-1));;
-      1|,|.) n=0;; 2|[abcABC]|а|б|в|г|А|Б|В|Г) n=1;; 3|[defDEF]|д|е|ж|з|Д|Е|Ж|З) n=2;; 4|[ghiGHI]|и|й|к|л|И|Й|К|Л) n=3;;
+      1|,|.) n=0;; 2|[abcABC]|а|б|в|г|А|Б|В|Г) n=1;; 3|[defDEF]|д|е|ж|з|Д|Е|Ж|З) n=2;; 4|[ghiGHI]|и|й|к|л|И|Й|К|Л) n=3;; 5|[jklJKL]|м|н|о|п|М|Н|О|П) n=4;;
     esac
     [ -n "$n" ] && [ "$n" -lt ${#ITEMS[@]} ] || continue
     [ "$n" != $((${#ITEMS[@]}-1)) ] || case $k in 0|' ') ;; *) continue;; esac

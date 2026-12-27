@@ -139,13 +139,15 @@ off() {
     to_phone; return 0
   fi
   # A computer may have locked the disk; without the bus it cannot.
-  unbind; free; usual
+  unbind; free; usual; back=$?
   # Still open: the phone does not touch the disk, and the mode stays on until this works.
   [ -z "$(given)" ] || { echo "the disk is not free yet"; return 1; }
   echo 0 > "$LUN/ro"
   to_phone
-  rm -f "$ON"; echo qin-usb > "$R/sys/power/wake_unlock"
-  return 0
+  echo qin-usb > "$R/sys/power/wake_unlock"
+  # The mode stays on, so the next "off" tries again: what was linked before is still written down.
+  [ $back = 0 ] || { echo "the usual USB did not come back"; return 1; }
+  rm -f "$ON"
 } 2>/dev/null
 
 # mine — the mode is still the one this watch was started for, not one switched on since.

@@ -160,7 +160,7 @@ is "start: the list fits also above the keyboard" "$(start_rows 22) $(start_rows
 export UR=$W/usb; UG=$UR/config/usb_gadget/g1; UL=$UG/functions/mass_storage.usb0/lun.0; UI=$UR/data/adb/qin-usb/stick.img; UM=$UR/data/media/0/USB
 mkdir -p "$UL" "$UG/configs/b.1" "$UR/data/adb/qin-usb" "$UM" "$UR/proc" "$UR/sys/class/udc/musb-hdrc" "$UR/sys/power" "$UR/sys/class/power_supply/usb"
 # shellcheck disable=SC2016
-stub getprop 'case $1 in sys.usb.config) echo atm_gs0gs3;; *controller) echo musb-hdrc;; *boot_completed) echo 1;; *ce_available) echo true;; esac'
+stub getprop 'case $1 in sys.usb.config) echo "${USBCFG:-atm_gs0gs3}";; *controller) echo musb-hdrc;; *boot_completed) echo 1;; *ce_available) echo true;; esac'
 # init of the phone: at clear=1 it builds the usual USB again
 # shellcheck disable=SC2016
 stub setprop 'echo "$*" >> "$UR/props"; [ "$2" != 1 ] || { ln -s x/ffs.mtp "$UR/config/usb_gadget/g1/configs/b.1/f1"; echo musb-hdrc > "$UR/config/usb_gadget/g1/UDC"; }'
@@ -194,6 +194,10 @@ usb on; usb leave; is "usb: left before a computer came: switched off" "$(back &
 usb on; echo configured > "$UR/sys/class/udc/musb-hdrc/state"; usb leave; is "usb: left when a computer has just come: it keeps the disk" "$(usb status)" computer; usb off
 usb on; rmdir "$UM"; usb off; is "usb: the folder was deleted meanwhile: made again" "$(back && echo back)" back
 usb on; : > "$UR/bad"; is "usb: formatted so that the phone cannot read it: still switched off" "$(usb off && echo off) $(links)$(cat "$UL/file") $(usb status) $(usb off && echo off)" "off ffs.mtp  unread off"
+# A set of functions that init does not know, and a bus that does not come up. Without the waits: a sleep of its own.
+usb_new; mkdir "$W/fast"; printf '#!/bin/sh\n' > "$W/fast/sleep"; chmod +x "$W/fast/sleep"; export USBCFG=mtp,adb; usb on; echo > "$UG/UDC"; chmod 444 "$UG/UDC"
+is "usb: the usual USB does not come up: said, and the mode stays on" "$(PATH=$W/fast:$PATH usb off) $([ -e "$UR/data/adb/qin-usb/on" ] && echo on)" "the usual USB did not come back on"
+chmod 644 "$UG/UDC"; usb off; is "usb: the next time it does" "$(back && echo back) $(cat "$UG/idProduct" "$UG/UDC" | tr '\n' ' ')" "back 0x2026 musb-hdrc "; unset USBCFG
 usb_new; usb boot; : > "$UR/open"; is "usb: a file open on the phone: not given" "$(usb on) $(links)$(cat "$UL/file")" "busy ffs.mtp "
 usb_new; usb boot; : > "$UR/held"; is "usb: held in a view of its own: not given" "$(usb on) $(links)$(cat "$UL/file")" "busy ffs.mtp "
 usb_new; echo 8 > "$UR/fsck"; usb boot; is "usb: a disk that the check could not repair is only read" "$(grep -c ' ro,' "$UR/proc/mounts")" 1
@@ -219,6 +223,7 @@ is "qin-usb: opened, the computer has the disk; OK leaves it there" "$(screen $'
 screen 2 >/dev/null; is "qin-usb: 2 takes it back" "$(back && echo back)" back
 echo 'not attached' > "$UR/sys/class/udc/musb-hdrc/state"; screen $'\n' >/dev/null; is "qin-usb: OK pressed twice before the computer came leaves it on" "$(usb status)" waiting
 usb off; screen 0 >/dev/null; is "qin-usb: Exit before the computer came switches it off" "$(back && echo back)" back
+usb_new; mv "$UI" "$UI.away"; is "qin-usb: a boot image can be given without a disk" "$(screen 0 | grep -o 'Boot image' | sort -u)" "Boot image"; mv "$UI.away" "$UI"
 is "qin-usb: lines fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c 'getprop() { :; }; . <(sed -n "/^TITLE/,/;;$/p" scripts/qin-usb | sed "s/^case.*/case \$QT_LANG in ru*)/; \$s/\$/ esac/"); for v in NEW NO_ROOM WAITING COMPUTER PHONE UNREAD GIVE TAKE FORCE BOOT KEEP NO_ROOT NO_FILE BUSY FOLDER; do printf "%s\n" "${!v}"; done | while IFS= read -r x; do [ ${#x} -le 32 ] || echo "$x"; done'; done)" ""
 stub su 'exit 0'; stub getprop 'echo en-US'
 
