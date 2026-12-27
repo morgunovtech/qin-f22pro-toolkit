@@ -153,7 +153,7 @@ fi
 # ---- The keys. The phone's Back comes as Escape: one step back, the code $BACK. An arrow begins with the same byte; its
 # ---- rest is waited for a moment (the bash of a Mac, where the tests run too, knows whole seconds only, and does not
 # ---- tell "no key yet" from the end of the input).
-ESCAPE=0.2; [ "${BASH_VERSINFO[0]}" -gt 3 ] || ESCAPE=1
+ESCAPE=0.2 AGAIN=0.9; [ "${BASH_VERSINFO[0]}" -gt 3 ] || { ESCAPE=1; AGAIN=1; }
 BACK=113   # none of the programs here ends with it
 RUN=''; TMP=$(mktemp -d) || exit 1
 if [ -t 0 ]; then TTY=$(stty -g); else TTY=''; fi
@@ -190,7 +190,7 @@ digit() {
     [tuvTUV]|ш|Ш|щ|Щ|ъ|Ъ|ы|Ы) D=8;; [wxyzWXYZ]|ь|Ь|э|Э|ю|Ю|я|Я) D=9;; *) D=''; return;;
   esac
   # A letter: T9 may send it once more when its time for another press is over. It must not answer the next question.
-  [ -z "$TTY" ] || while IFS= read -rsn1 -t 0.9 _; do :; done
+  [ -z "$TTY" ] || while IFS= read -rsn1 -t "$AGAIN" _; do :; done
 }
 
 # pick TITLE LINE... — a list for arrows and OK; AT is the number of the chosen line, and where the list opens. Left and
@@ -307,10 +307,15 @@ show() {
 }
 
 # ---- The network as the phone sees it.
-# my_net — ME, DEV (the interface) and ROUTER; fails when there is no way out at all.
+# my_net — ME, DEV (the interface) and ROUTER; fails when the phone is in no network.
 my_net() {
-  local a
-  a=$("$IP" route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<NF; i++) {if ($i == "via") g=$(i+1); if ($i == "src") s=$(i+1); if ($i == "dev") d=$(i+1)}} END {if (s) print s, d, g}')
+  local a way
+  # Without a way out there may still be a network of its own, as that of a machine: then the first one is taken.
+  for way in 'get 1.1.1.1' 'show scope link'; do
+    # shellcheck disable=SC2086
+    a=$("$IP" route $way 2>/dev/null | awk '!s {for (i=1; i<NF; i++) {if ($i == "via") g=$(i+1); if ($i == "src") s=$(i+1); if ($i == "dev") d=$(i+1)}} END {if (s) print s, d, g}')
+    [ -z "$a" ] || break
+  done
   read -r ME DEV ROUTER <<< "$a"; [ -n "$a" ]
 }
 # address NAME — the IP by the phone's own DNS, the one its apps use.
@@ -389,7 +394,9 @@ trace() {
   run hops "$a"
 }
 # Without the title; cat passes every hop on as it comes.
-hops() { traceroute -n -w 1 -q 1 -m 20 "$1" 2>&1 | { IFS= read -r _; cat; }; }
+hops() {
+  traceroute -n -w 1 -q 1 -m 20 "$1" 2>&1 | { IFS= read -r a; case $a in 'traceroute to '*) ;; *) printf '%s\n' "$a";; esac; cat; }
+}
 
 net_scan() {
   local net hosts=() names=() h rc

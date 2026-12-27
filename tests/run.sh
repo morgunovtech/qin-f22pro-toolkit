@@ -172,6 +172,10 @@ is "qt: a name is looked up by the phone's DNS" "$(qt 4 $'router.lan\n\n0' | has
 is "qt: the network without a question: phone, router, internet" "$(qt $'1\n0' | grep -cE '^(this phone: 192.168.7.20|router 192.168.7.1: 12 ms|internet .*: 12 ms)$')" 3
 stub mobile 'echo "1.1.1.1 dev rmnet0 table 1 src 10.0.0.5 uid 1"'
 is "qt: scan does not offer the network of a mobile operator" "$(NETIP=$W/bin/mobile qt 5 "$ESC$ESC" | both 'Any address' 'this one')" "1 0"
+# A network of its own, with no way out: "ip route get" finds nothing, the route of the link is there.
+# shellcheck disable=SC2016
+stub island 'case $2 in show) echo "192.168.7.0/24 dev wlan0 proto kernel src 192.168.7.20";; *) exit 2;; esac'
+is "qt: a network without the Internet is still a network" "$(NETIP=$W/bin/island qt 5 "$ESC$ESC" | both '192.168.7.0/24' 'No network')" "1 0"
 stub nonet ''; is "qt: no network is said at once, by each item" "$(for i in 1 2 3 4 5; do NETIP=$W/bin/nonet qt $i $'\n0' | has 'No network'; done | tr '\n' ' ')" "1 1 1 1 1 "
 stub dig "echo ';; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1'"; is "qt: DNS, no such name" "$(qt 2 $'no.example\n\n0' | has 'no such name: no.example')" 1
 : > "$W/digs"; stub dig "echo x >> $W/digs; exit 9"; is "qt: DNS does not answer: asked once" "$(qt 2 $'a.example\n\n0' | has 'did not answer') $(grep -c x "$W/digs")" "1 1"
@@ -180,6 +184,8 @@ is "qt: DNS, a failure of the server is not an empty name" "$(qt 2 $'a.example\n
 # shellcheck disable=SC2016
 stub dig 'case $* in *"-t A") printf ";; opcode: QUERY, status: NOERROR, id: 1\n\na.example.\t60\tIN\tA\t192.0.2.1\n";; *"-t MX") exit 9;; *) echo ";; opcode: QUERY, status: NOERROR, id: 1";; esac'
 is "qt: DNS, records and what was not received" "$(qt 2 $'a.example\n\n0' | grep -cxE '\-\- A|192.0.2.1|no result for: MX')" 3
+stub traceroute 'echo "traceroute: no way" >&2; exit 1'
+is "qt: a route that failed says why" "$(qt 4 $'1.1.1.1\n\n0' | has 'traceroute: no way')" 1
 # a tool that failed is read before the menu comes, a question left with Back or empty is not
 is "qt: Enter is asked for only when there is something to read" "$(for a in $'a.example\n\n0' $'\n0' "$ESC$ESC"; do qt 2 "$a" | has 'go on'; done | tr '\n' ' ')" "1 0 0 "
 # shellcheck disable=SC2016
@@ -196,7 +202,7 @@ is "qt: not JSON: said, and out of it with an empty line" "$(qt 82 $'{x\n\n\n0' 
 
 # in a real terminal: Back stops a program that works too long, long text goes by pages
 if command -v python3 >/dev/null; then
-  rm "$W/bin/stty"; stub traceroute 'echo head; echo first-hop; sleep 30; echo never'
+  rm "$W/bin/stty"; stub traceroute 'echo traceroute to x; echo first-hop; sleep 30; echo never'
   seq 90 | sed 's/.*/"n&"/' | tr '\n' ',' | sed 's/^/[/; s/,$/]/' > "$W/files/Download/a.json"
   cat > "$W/pty.drive" <<'PY'
 import fcntl, os, pty, re, select, struct, sys, termios, time
