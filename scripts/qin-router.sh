@@ -2,7 +2,8 @@
 # qin-router.sh — the phone as a Wi-Fi router whose traffic goes only through a VPN app. Runs ON THE PHONE as root; the screen
 # for it is qin-router. Magisk runs it at boot from /data/adb/service.d: a router that was on comes back by itself.
 #
-#   status    off | on AP VPN NET CLIENTS    AP, VPN, NET: up or down; NET is the way out below the VPN
+#   status    off | dead | on AP VPN NET CLIENTS    AP, VPN, NET: up or down; NET is the way out below the VPN; dead: it is
+#             on, but nobody watches it
 #   on        Wi-Fi hotspot with the name and the password from Android's settings, mobile data on, VPN up
 #   off       all of it as before
 #   log       when something broke, and after how many seconds it was back
@@ -27,11 +28,17 @@ T=5100                       # our table of routes; our rules come before Androi
 # ---- what is there now
 ap_up()  { ip -4 addr show "$AP" 2>/dev/null | grep -q 'inet '; }
 tun()    { for i in "$NETS"/tun*; do [ ! -e "$i" ] || { echo "${i##*/}"; return 0; }; done; return 1; }
-# One small packet through the VPN and back. A tunnel that is there but dead looks the same as a live one otherwise.
-vpn_ok() { t=$(tun) && ping -I "$t" -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; }
+# answers INTERFACE — one small packet there and back; one or two lost on the way are not a break yet.
+answers() { for i in 1 2 3; do ! ping -I "$1" -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 || return 0; done; return 1; }
+# A tunnel that is there but dead looks like a live one. Something came out of it since the last look: alive, no need to ask.
+vpn_ok() {
+  t=$(tun) || return 1
+  was=$rx; rx=$(cat "$NETS/$t/statistics/rx_packets" 2>/dev/null)
+  [ -n "$was" ] && [ "$rx" -gt "$was" ] 2>/dev/null || answers "$t"
+}
 # The network below the VPN: mobile data, or Wi-Fi when the phone is a client somewhere.
 below()  { ip route show table all 2>/dev/null | sed -n 's/^default .*dev \([a-z]*[0-9]*\) .*/\1/p' | grep -vE '^(tun|dummy|ap)' | head -1; }
-net_ok() { b=$(below); [ -n "$b" ] && ping -I "$b" -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; }
+net_ok() { b=$(below); [ -n "$b" ] && answers "$b"; }
 clients() { ip neigh show dev "$AP" 2>/dev/null | grep -c -E 'REACHABLE|DELAY|PROBE|STALE'; }
 
 # ---- the hotspot. Its name, password and band are those of Android's settings.
@@ -65,11 +72,12 @@ fence() {
   # The phone's own answers about names would come from the operator.
   rule nat PREROUTING -i "$AP" -p udp --dport 53 -j DNAT --to-destination "$DNS"
   rule nat PREROUTING -i "$AP" -p tcp --dport 53 -j DNAT --to-destination "$DNS"
-  # The VPN carries IPv4 only.
-  ip6tables -w -C FORWARD -i "$AP" -j REJECT 2>/dev/null || ip6tables -w -I FORWARD -i "$AP" -j REJECT
+  # The VPN carries IPv4 only. Android can pass IPv6 on below iptables, so the hotspot has none at all.
+  echo 1 > "$V6" 2>/dev/null
+  for c in FORWARD INPUT; do ip6tables -w -C $c -i "$AP" -j DROP 2>/dev/null || ip6tables -w -I $c -i "$AP" -j DROP; done
   echo 1 > "$R/proc/sys/net/ipv4/ip_forward"
 }
-DNS=1.1.1.1
+DNS=1.1.1.1; V6=$R/proc/sys/net/ipv6/conf/$AP/disable_ipv6
 rule() { t=$1; c=$2; shift 2; iptables -w -t "$t" -C "$c" "$@" 2>/dev/null || iptables -w -t "$t" -I "$c" "$@"; }
 unrule() { t=$1; c=$2; shift 2; while iptables -w -t "$t" -D "$c" "$@" 2>/dev/null; do :; done; }
 # gate — the way through the VPN, when there is one. It goes away with the tunnel by itself.
@@ -82,7 +90,8 @@ unfence() {
   unrule mangle FORWARD -o tun+ -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
   unrule nat PREROUTING -i "$AP" -p udp --dport 53 -j DNAT --to-destination "$DNS"
   unrule nat PREROUTING -i "$AP" -p tcp --dport 53 -j DNAT --to-destination "$DNS"
-  while ip6tables -w -D FORWARD -i "$AP" -j REJECT 2>/dev/null; do :; done
+  for c in FORWARD INPUT; do while ip6tables -w -D $c -i "$AP" -j DROP 2>/dev/null; do :; done; done
+  echo 0 > "$V6" 2>/dev/null
 }
 
 # ---- the VPN
@@ -106,17 +115,17 @@ on() {
   data enable
   # Asleep, the phone would neither watch nor answer in time.
   echo qin-router > "$R/sys/power/wake_lock"
-  vpn UP; ap_start || { off; return 1; }
-  say on
+  vpn UP; ap_up || ap_start || { off; return 1; }
+  say on; echo "down down down" > "$D/state"
   [ -n "$QIN_NO_WATCH" ] || setsid /system/bin/sh "$0" watch </dev/null >/dev/null 2>&1 9>&- &
 }
 
 off() {
-  rm -f "$ON"
-  # First nobody is on the hotspot, then the fence goes.
+  # First nobody is on the hotspot, then the fence goes. The watch waits for the lock meanwhile and finds itself not needed.
   cmd wifi stop-softap >/dev/null 2>&1
   i=0; while ap_up && [ $i -lt 20 ]; do i=$((i+1)); sleep 0.5; done
   ! ap_up || { echo "the hotspot did not stop"; return 1; }
+  rm -f "$ON" "$D/pid" "$D/state"
   vpn DOWN; unfence
   if [ -s "$D/was" ]; then
     read -r a m < "$D/was"
@@ -130,12 +139,14 @@ off() {
 
 # watch — every few seconds: is each part there, and does a packet come back? What is gone is put up again, the gentle way first.
 watch() {
-  echo $$ > "$D/pid"; bad=0; since=0; what=''
-  while [ -e "$ON" ] && [ "$(cat "$D/pid")" = $$ ]; do
-    fence; now=$(cut -d. -f1 "$R/proc/uptime"); w=''
-    ap_up || w=hotspot
-    if gate && vpn_ok; then :; elif net_ok; then w="$w vpn"; else w="$w net"; fi
-    w=${w# }
+  echo $$ > "$D/pid"; bad=0; since=0; what=''; rx=''
+  while :; do
+    # Under the lock, so that `off` never meets a hotspot that is being put up again.
+    lock; [ -e "$ON" ] && [ "$(cat "$D/pid")" = $$ ] || return 0
+    fence; now=$(cut -d. -f1 "$R/proc/uptime"); w=''; a=up; v=up; n=up
+    ap_up || { a=down; w=hotspot; }
+    if gate && vpn_ok; then :; elif net_ok; then v=down; w="$w vpn"; else v=down; n=down; w="$w net"; fi
+    w=${w# }; echo "$a $v $n" > "$D/state"
     if [ -z "$w" ]; then
       [ -z "$what" ] || say "back after $((now-since)) s: $what"
       what=''; bad=0
@@ -143,7 +154,9 @@ watch() {
       [ -n "$what" ] || { since=$now; say "lost: $w"; }
       what=$w; bad=$((bad+1)); mend
     fi
-    sleep "$STEP"
+    exec 9>&-
+    # Every packet wakes the modem. With nobody on the hotspot a look now and then is enough.
+    if [ -z "$w" ] && [ "$(clients)" = 0 ]; then sleep $((STEP*6)); else sleep "$STEP"; fi
   done
 }
 
@@ -160,11 +173,10 @@ mend() {
   esac
 }
 
-word() { if "$@"; then echo up; else echo down; fi; }
 status() {
   [ -e "$ON" ] || { echo off; return; }
-  v=$(word vpn_ok); if [ "$v" = up ]; then n=up; else n=$(word net_ok); fi
-  echo "on $(word ap_up) $v $n $(clients)"
+  p=$(cat "$D/pid" 2>/dev/null); [ -n "$p" ] && [ -d "$R/proc/$p" ] || { echo dead; return; }
+  echo "on $(cat "$D/state") $(clients)"
 }
 
 boot() {
@@ -182,7 +194,7 @@ case ${1:-boot} in
   weak) weak; exit;;
   log) cat "$LOG" 2>/dev/null; exit;;
   on|off|boot) ;;
-  *) sed -n '5,10p' "$0"; exit 1;;
+  *) sed -n '5,11p' "$0"; exit 1;;
 esac
 umask 077; mkdir -p "$D"; lock
 "${1:-boot}"

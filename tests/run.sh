@@ -144,6 +144,9 @@ is "font: after a start of the phone ours is back, the owner's stays" "$got $(ta
 names() { grep -oE '^[a-z_]+\(\)' "$1" | sort -u; }
 is "no function of qin-host.sh is replaced in qin.sh" "$(comm -12 <(names scripts/qin-host.sh) <(names scripts/qin.sh))" ""
 
+# shellcheck source=tests/router.sh
+. tests/router.sh
+
 # --- the start screen shows what is installed
 mkdir "$W/t"; cp scripts/qin-start scripts/qin-root.sh "$W/t/"
 stub su 'exit 0'; stub getprop 'echo en-US'; stub am 'exit 0'; stub clear 'exit 0'; stub stty 'echo 40 40'
