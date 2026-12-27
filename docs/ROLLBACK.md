@@ -66,8 +66,8 @@ delete the disk:
 adb shell su -c 'rm -r /data/adb/qin-usb'
 ```
 
-A disk of another size: copy the files off it, free it with
-`adb shell su -c 'umount /data/media/0/USB'`, delete it with the line above and choose *USB stick* again.
+The space is free after a restart of the phone. A disk of another size: copy the files off it, delete it with
+the line above, restart the phone and choose *USB stick* again.
 
 The usual USB (files, adb) does not come back: restart the phone. The mode does not outlive a restart.
 

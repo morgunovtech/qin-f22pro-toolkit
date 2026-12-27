@@ -169,14 +169,14 @@ stub losetup 'case $1 in -j) cat "$UR/loop" 2>/dev/null;; -d) [ -e "$UR/held" ] 
 # shellcheck disable=SC2016
 stub fsck_msdos 'exit "$(cat "$UR/fsck" 2>/dev/null || echo 0)"'
 # shellcheck disable=SC2016
-stub mount '[ -z "$(cat "$UR/config/usb_gadget/g1/functions/mass_storage.usb0/lun.0/file")" ] || echo BOTH >> "$UR/both"; echo "$5 $6 vfat $4 0 0" > "$UR/proc/mounts"'
+stub mount '[ ! -e "$UR/bad" ] || exit 1; [ -d "$6" ] || exit 1; [ -z "$(cat "$UR/config/usb_gadget/g1/functions/mass_storage.usb0/lun.0/file")" ] || echo BOTH >> "$UR/both"; echo "$5 $6 vfat $4 0 0" > "$UR/proc/mounts"'
 # shellcheck disable=SC2016
 stub umount '[ ! -e "$UR/open" ] || exit 1; : > "$UR/proc/mounts"; [ -e "$UR/held" ] || rm -f "$UR/loop"'
 stub flock "exec python3 -c 'import fcntl, sys; fcntl.flock(int(sys.argv[1]), fcntl.LOCK_EX)' \"\$1\""
 # shellcheck disable=SC2016
 stub setsid 'exec "$@"'
 usb() { QIN_USB_ROOT=$UR bash scripts/qin-usb.sh "$@"; }
-usb_new() { rm -rf "$UR/loop" "$UR/held" "$UR/open" "$UR/both" "$UR/fsck" "$UR/data/adb/qin-usb/on" "$UG"/configs/b.1/f*; : > "$UR/proc/mounts"; : > "$UL/file"; echo 0x2026 > "$UG/idProduct"; echo musb-hdrc > "$UG/UDC"
+usb_new() { rm -rf "$UR/loop" "$UR/held" "$UR/open" "$UR/bad" "$UR/fsck" "$UR/data/adb/qin-usb/on" "$UG"/configs/b.1/f*; : > "$UR/proc/mounts"; : > "$UL/file"; echo 0x2026 > "$UG/idProduct"; echo musb-hdrc > "$UG/UDC"
   ln -s x/ffs.mtp "$UG/configs/b.1/f1"; echo configured > "$UR/sys/class/udc/musb-hdrc/state"; echo 1 > "$UR/sys/class/power_supply/usb/online"; }
 links() { for l in "$UG"/configs/b.1/f*; do printf '%s ' "$(basename "$(readlink "$l")")"; done; }
 # soon COMMAND... — waits up to 12 seconds for it to come true
@@ -190,7 +190,10 @@ usb on; usb off; is "usb: switched off" "$(back && echo back) $(cat "$UL/file")"
 usb on; sleep 2; echo 0 > "$UR/sys/class/power_supply/usb/online"; echo 'not attached' > "$UR/sys/class/udc/musb-hdrc/state"
 is "usb: the cable is pulled: it comes back by itself" "$(soon back)" yes
 usb_new; echo 'not attached' > "$UR/sys/class/udc/musb-hdrc/state"; usb on; is "usb: no computer yet" "$(usb status)" waiting; usb off
-is "usb: both sides never had the disk" "$([ -e "$UR/both" ] || echo never)" never
+usb on; usb leave; is "usb: left before a computer came: switched off" "$(back && echo back)" back
+usb on; echo configured > "$UR/sys/class/udc/musb-hdrc/state"; usb leave; is "usb: left when a computer has just come: it keeps the disk" "$(usb status)" computer; usb off
+usb on; rmdir "$UM"; usb off; is "usb: the folder was deleted meanwhile: made again" "$(back && echo back)" back
+usb on; : > "$UR/bad"; is "usb: formatted so that the phone cannot read it: still switched off" "$(usb off && echo off) $(links)$(cat "$UL/file") $(usb status) $(usb off && echo off)" "off ffs.mtp  unread off"
 usb_new; usb boot; : > "$UR/open"; is "usb: a file open on the phone: not given" "$(usb on) $(links)$(cat "$UL/file")" "busy ffs.mtp "
 usb_new; usb boot; : > "$UR/held"; is "usb: held in a view of its own: not given" "$(usb on) $(links)$(cat "$UL/file")" "busy ffs.mtp "
 usb_new; echo 8 > "$UR/fsck"; usb boot; is "usb: a disk that the check could not repair is only read" "$(grep -c ' ro,' "$UR/proc/mounts")" 1
@@ -201,6 +204,7 @@ is "usb: an image without a boot sector is a CD, read-only" "$(cat "$UL/cdrom")$
 { head -c 510 /dev/zero; printf '\125\252'; } > "$UR/data/media/0/ISO/a b.iso"; usb on "$(usb images)"
 is "usb: one with a boot sector is a disk, read-only" "$(cat "$UL/cdrom")$(cat "$UL/ro")" 01; usb off
 is "usb: after it the disk is writable again" "$(cat "$UL/cdrom")$(cat "$UL/ro")" 00
+is "usb: in all of this both sides never had the disk" "$([ -e "$UR/both" ] || echo never)" never
 
 # --- its screen: opened, it gives the disk; the first line of a computer that works is not the one that cuts it off
 cp scripts/qin-usb "$W/t/"
@@ -213,6 +217,8 @@ screen() { printf '%s' "$@" | QIN_SYS=$W/rootsh QIN_USB_ROOT=$UR QIN_USB=$PWD/sc
 usb_new; usb boot
 is "qin-usb: opened, the computer has the disk; OK leaves it there" "$(screen $'\n' | grep -c 'The computer has the disk') $(usb status)" "1 computer"
 screen 2 >/dev/null; is "qin-usb: 2 takes it back" "$(back && echo back)" back
+echo 'not attached' > "$UR/sys/class/udc/musb-hdrc/state"; screen $'\n' >/dev/null; is "qin-usb: OK pressed twice before the computer came leaves it on" "$(usb status)" waiting
+usb off; screen 0 >/dev/null; is "qin-usb: Exit before the computer came switches it off" "$(back && echo back)" back
 is "qin-usb: lines fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c 'getprop() { :; }; . <(sed -n "/^TITLE/,/;;$/p" scripts/qin-usb | sed "s/^case.*/case \$QT_LANG in ru*)/; \$s/\$/ esac/"); for v in NEW NO_ROOM WAITING COMPUTER PHONE UNREAD GIVE TAKE FORCE BOOT KEEP NO_ROOT NO_FILE BUSY FOLDER; do printf "%s\n" "${!v}"; done | while IFS= read -r x; do [ ${#x} -le 32 ] || echo "$x"; done'; done)" ""
 stub su 'exit 0'; stub getprop 'echo en-US'
 

@@ -6,6 +6,7 @@
 #                cannot read it | given away, no computer yet | a computer has it
 #   on [IMAGE]   gives the disk to the computer; with IMAGE a boot image from the folder ISO, read-only
 #   off          takes it back, and the usual USB with it
+#   leave        the same, but only if no computer has come
 #   make GB      makes the disk; never over one that is there
 #   images       the images in the folder ISO
 #
@@ -44,11 +45,15 @@ start_of() {
   dd if="$IMG" bs=1 skip=454 count=4 2>/dev/null | od -An -tu1 | { read -r a b c d; echo $(( (a + b*256 + c*65536 + d*16777216) * 512 )); }
 }
 
+# folder — while the computer has the disk, the empty folder takes no files: they would be lost from sight later.
+folder() { mkdir -p "$M"; chown 0:1023 "$M"; chmod 0550 "$M"; }
+
 # to_phone — checks the disk and shows it in the folder USB. The check repairs what a pulled cable has left.
 to_phone() {
   [ -f "$IMG" ] || return 0
   ! mounted || return 0
   [ -z "$(given)" ] || { echo "the computer still has the disk"; return 1; }
+  [ -d "$M" ] || folder   # deleted in a file manager, while the disk was away
   l=$(loop); [ -n "$l" ] || l=$(losetup -o "$(start_of)" -sf "$IMG") || return 1
   fsck_msdos -y "$l" >/dev/null 2>&1; rc=$?
   [ $rc != 4 ] || { fsck_msdos -y "$l" >/dev/null 2>&1; rc=$?; }   # 4: repaired; look once more
@@ -127,16 +132,20 @@ on() {
   off; echo "USB did not switch"; return 1
 }
 
+# off — works also when the phone cannot read what the computer has made of the disk: status says unread then.
 off() {
-  [ -e "$ON" ] || { to_phone; return; }
+  if [ ! -e "$ON" ]; then
+    [ -z "$(given)" ] || { echo "the computer still has the disk"; return 1; }
+    to_phone; return 0
+  fi
   # A computer may have locked the disk; without the bus it cannot.
   unbind; free; usual
   # Still open: the phone does not touch the disk, and the mode stays on until this works.
   [ -z "$(given)" ] || { echo "the disk is not free yet"; return 1; }
   echo 0 > "$LUN/ro"
-  to_phone; rc=$?
+  to_phone
   rm -f "$ON"; echo qin-usb > "$R/sys/power/wake_unlock"
-  return $rc
+  return 0
 } 2>/dev/null
 
 # mine — the mode is still the one this watch was started for, not one switched on since.
@@ -181,8 +190,7 @@ make() {
   # What lies in the folder would be out of sight under the disk.
   rmdir "$M/docs" 2>/dev/null; mkdir -p "$D" "$M"
   [ -z "$(ls -A "$M")" ] || { echo "folder"; return 1; }
-  # While the computer has the disk, the empty folder takes no files: they would be lost from sight later.
-  chown 0:1023 "$M"; chmod 0550 "$M"
+  folder
   # The space is taken at once: a disk that grows would break when the phone is full. This shell counts in 32 bits, so not in bytes.
   rm -f "$IMG.new"; fallocate -l "${1}G" "$IMG.new" || { rm -f "$IMG.new"; return 1; }
   chcon u:object_r:magisk_file:s0 "$IMG.new"   # the kernel's own threads may not touch other files of /data
@@ -212,8 +220,8 @@ case ${1:-boot} in
   watch) watch "$2"; exit;;
   room) room; exit;;
   images) for f in "$ISO"/*.iso "$ISO"/*.ISO "$ISO"/*.img "$ISO"/*.IMG; do [ ! -f "$f" ] || echo "$f"; done; exit;;
-  on|off|make|boot) ;;
-  *) sed -n '5,11p' "$0"; exit 1;;
+  on|off|leave|make|boot) ;;
+  *) sed -n '5,12p' "$0"; exit 1;;
 esac
 mkdir -p "$D"; lock
-case ${1:-boot} in on) on "$2";; off) off;; make) make "$2";; boot) boot;; esac
+case ${1:-boot} in on) on "$2";; off) off;; leave) [ "$(status)" != waiting ] || off;; make) make "$2";; boot) boot;; esac

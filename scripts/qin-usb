@@ -45,8 +45,8 @@ look() {
     none) room=$(root "$USB" room); TEXT=$NEW
       for n in 4 8 16 32; do [ "$n" -gt "${room:-0}" ] || { ITEMS+=("$n $GB"); ACTS+=("make $n"); }; done
       [ ${#ITEMS[@]} -gt 0 ] || TEXT=$NO_ROOM;;
-    waiting) TEXT=$WAITING; ITEMS=("$TAKE"); ACTS=(off);;
     # The first line is the harmless one: OK pressed twice must not cut a computer off.
+    waiting) TEXT=$WAITING; ITEMS=("$KEEP" "$TAKE"); ACTS=(keep off);;
     computer) TEXT=$COMPUTER; ITEMS=("$KEEP" "$FORCE"); ACTS=(keep off);;
     'phone '*) TEXT=${PHONE/\%s/${now#phone }}; ITEMS=("$GIVE"); ACTS=(on);;
     unread) TEXT=$UNREAD; ITEMS=("$GIVE"); ACTS=(on);;
@@ -111,7 +111,7 @@ while :; do
       choose; PICK=''
       if [ "$at" -lt ${#files[@]} ]; then work on "${files[at]}"; else STATE=''; look; fi;;
     # Leaving before a computer came: nobody needs the mode, and the usual USB comes back.
-    quit) [ "$STATE" != waiting ] || { TEXT=$WAIT; ITEMS=(); draw; root "$USB" off >/dev/null; }; clear; exit 0;;
+    quit) [ "$STATE" != waiting ] || { TEXT=$WAIT; ITEMS=(); draw; root "$USB" leave >/dev/null; }; clear; exit 0;;
     keep) clear; exit 0;;
     *) work "${ACTS[at]}";;
   esac
