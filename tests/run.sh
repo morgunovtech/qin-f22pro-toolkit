@@ -141,14 +141,78 @@ is "start: both" "$(start games qt)" "1 Games,2 Tools,3 Plain Android,4 Command 
 is "start: games only" "$(start games)" "1 Games,2 Plain Android,3 Command line,"
 is "start: tools only" "$(start qt)" "1 Tools,2 Plain Android,3 Command line,"
 
-# --- qt: the T9 keyboard sends a letter for a digit, sometimes twice
-tool() { printf '%s\n\n0\n' "$1" | QT_LANG=en bash scripts/qt 2>/dev/null | grep -c '^== Device'; }
-is "qt: 9, w, ww, ьь open the same item, in any locale" "$(tool 9)$(tool w)$(tool ww)$(LC_ALL=C tool ьь)$(LC_ALL=en_US.UTF-8 tool ьь)" 11111
-decode() { printf '7\n%s\nSGk=\n\n0\n' "$1" | QT_LANG=en bash scripts/qt 2>/dev/null | grep -c '^Hi$'; }
-is "qt: Base64, 2 decodes, also as a letter of T9; 1 does not" "$(decode 2)$(decode a)$(LC_ALL=C decode а)$(decode 1)$(decode ,)" 11100
-stub dig 'exit 9'; stub clear ''
+# --- qt: driven key by key, as from the phone. UP, DOWN, ESC: what its arrows and Back send.
+UP=$'\033[A'; DOWN=$'\033[B'; ESC=$'\033'
+stub clear ''; stub timeout 'shift; exec "$@"'
+stub ip 'echo "1.1.1.1 via 192.168.7.1 dev wlan0 table 1021 src 192.168.7.20 uid 1"'
 # shellcheck disable=SC2016
-is "qt: a tool that failed is read before the menu comes, an empty answer is not" "$(for a in host ''; do printf '2\n%s\n\n0\n' "$a" | PATH=$W/bin:$PATH QT_LANG=en bash scripts/qt 2>&1 | grep -c 'Enter'; done | tr '\n' ' ')" "1 0 "
+stub ping 'for a in "$@"; do :; done; echo "PING $a (${a/router.lan/192.168.7.1}) 56 data bytes"; echo "rtt min/avg/max/mdev = 1.0/12.4/20/3 ms"'
+# shellcheck disable=SC2016
+stub traceroute 'for a in "$@"; do :; done; echo "traceroute to $a"; echo " 1  hop-to-$a"'
+# shellcheck disable=SC2016
+command -v sha256sum >/dev/null || stub sha256sum '[ "$1" != -- ] || shift; shasum -a 256 "$@"'
+# shellcheck disable=SC2016
+command -v md5sum >/dev/null || stub md5sum '[ "$1" != -- ] || shift; md5 -r "$@"'
+mkdir -p "$W/files/Download/sub"; echo '{"b":[1]}' > "$W/files/Download/a.json"; printf hello > "$W/files/top.txt"
+qt() { printf '%s' "$@" | QT_IP=${NETIP:-$W/bin/ip} QT_FILES=$W/files QT_LANG=en bash scripts/qt 2>&1 | sed $'s/\033\\[[?0-9;]*[A-Za-z]//g'; }
+has() { grep -c -- "$1"; }
+tool() { qt "$1" $'\n0' | has '^== Device'; }
+is "qt: 9, w, ww, ьь open the same item, in any locale" "$(tool 9)$(tool w)$(tool ww)$(LC_ALL=C tool ьь)$(LC_ALL=en_US.UTF-8 tool ьь)" 11111
+is "qt: arrows and OK open an item; up from the first line is the last, Exit" "$(qt "$DOWN$DOWN$DOWN$DOWN$DOWN$DOWN$DOWN$DOWN" $'\n\n0' | has '^== Device') $(qt "$UP" $'\n9' | has '^==')" "1 0"
+is "qt: the list opens where it was left" "$(qt 8 "$ESC" $'\n' "$DOWN" $'\n\n0' | has '^== Device')" 1
+# shellcheck disable=SC2016
+is "qt: lines of the lists fit big letters" "$(for l in en ru; do QT_LANG=$l LC_ALL=en_US.UTF-8 bash -c '. <(sed "/^# ---- The keys/,\$d" scripts/qt); for m in "${MENU[@]}"; do [ ${#m} -le 29 ] || echo "$m"; done'; done)" ""
+decode() { qt 7 "$1" $'SGk=\n\n0' | has '^Hi$'; }
+is "qt: Base64, 2 decodes, also as a letter of T9; 1 does not" "$(decode 2)$(decode a)$(LC_ALL=C decode а)$(decode 1)$(decode ,)" 11100
+is "qt: Base64, not Base64: said" "$(qt 72 $'%%\n\n0' | has 'not Base64')" 1
+is "qt: a space or a comma in an address is a dot, never two" "$(qt 4 $'1 1,1  1\n\n0' | has 'hop-to-1\.1\.1\.1$')" 1
+is "qt: a name is looked up by the phone's DNS" "$(qt 4 $'router.lan\n\n0' | has 'hop-to-192\.168\.7\.1$')" 1
+is "qt: the network without a question: phone, router, internet" "$(qt $'1\n0' | grep -cE '^(this phone: 192.168.7.20|router 192.168.7.1: 12 ms|internet .*: 12 ms)$')" 3
+stub nonet ''; is "qt: no network is said at once, by each item" "$(for i in 1 2 3 4 5; do NETIP=$W/bin/nonet qt $i $'\n0' | has 'No network'; done | tr '\n' ' ')" "1 1 1 1 1 "
+stub dig "echo ';; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1'"; is "qt: DNS, no such name" "$(qt 2 $'no.example\n\n0' | has 'no such name: no.example')" 1
+: > "$W/digs"; stub dig "echo x >> $W/digs; exit 9"; is "qt: DNS does not answer: asked once" "$(qt 2 $'a.example\n\n0' | has 'did not answer') $(grep -c x "$W/digs")" "1 1"
+# a tool that failed is read before the menu comes, a question left with Back or empty is not
+is "qt: Enter is asked for only when there is something to read" "$(for a in $'a.example\n\n0' $'\n0' "$ESC$ESC"; do qt 2 "$a" | has 'go on'; done | tr '\n' ' ')" "1 0 0 "
+# shellcheck disable=SC2016
+stub nmap 'case $* in *-sn*) printf "Nmap scan report for 192.168.7.1\nHost is up\nNmap scan report for 192.168.7.9\nHost is up\n";; *) printf "Host is up\n22/tcp open ssh-of-$4$5\n";; esac'
+is "qt: scan, this network, ports of the chosen host" "$(qt $'5\n' "$DOWN" $'\n\n' "$ESC" $'\n0' | grep -oE '192.168.7.1  router|^22/tcp.*7.9' | sort -u | tr '\n' ',')" "192.168.7.1  router,22/tcp open ssh-of-25s192.168.7.9,"
+stub nmap 'exit 1'; is "qt: scan failed: no empty list" "$(qt $'5\n\n0' | has 'no result')" 1
+is "qt: hash of a file from the list, a folder up with Back" "$(qt 6 "$ESC" $'\n' "$DOWN" $'\n\n0' | tr -d ' \n' | has "$(printf hello | sha256sum | cut -c1-64)")" 1
+is "qt: JSON from a file and as text, in one line or several" "$(qt 81 "$DOWN" $'\n\n0' | has '^  "b": \[$')$(qt 82 $'{"c":1}\n\n0' | has '^  "c": 1$')$(qt 82 $'{\n"d":1\n}\n\n0' | has '^  "d": 1$')" 111
+is "qt: not JSON: said, and out of it with an empty line" "$(qt 82 $'{x\n\n\n0' | has 'not JSON')" 1
+
+# in a real terminal: Back stops a program that works too long, long text goes by pages
+if command -v python3 >/dev/null; then
+  rm "$W/bin/stty"; stub traceroute 'echo head; echo first-hop; sleep 30; echo never'
+  seq 90 | sed 's/.*/"n&"/' | tr '\n' ',' | sed 's/^/[/; s/,$/]/' > "$W/files/Download/a.json"
+  cat > "$W/pty.drive" <<'PY'
+import fcntl, os, pty, re, select, struct, sys, termios, time
+pid, fd = pty.fork()
+if not pid:
+    os.execvp("bash", ["bash", "scripts/qt"])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 22, 33, 0, 0))
+seen, start = b"", time.time()
+def until(want):
+    global seen
+    end = time.time() + 12
+    while want.encode() not in seen and time.time() < end:
+        if select.select([fd], [], [], 0.2)[0]:
+            try: seen += os.read(fd, 65536)
+            except OSError: break
+    ok = want.encode() in seen
+    seen = b""
+    return ok
+out = []
+for want, keys in zip(sys.argv[1::2], sys.argv[2::2]):
+    out.append("1" if until(want) else "0")
+    time.sleep(0.3); os.write(fd, keys.encode())
+print("".join(out), "in time" if time.time() - start < 25 else "late")
+os.close(fd)
+PY
+  term() { TERM=xterm QT_IP=$W/bin/ip QT_FILES=$W/files QT_LANG=en python3 "$W/pty.drive" "$@"; }
+  is "qt: Back stops a slow program" "$(term Exit 4 'IP):' $'1.1.1.1\r' first-hop "$ESC" Exit 0)" "1111 in time"
+  is "qt: long text by pages" "$(term Exit 8 'paste text' 1 a.json "$DOWN"$'\r' '20/92' "$DOWN" '40/92' "$ESC" Exit 0)" "111111 in time"
+fi
 
 # --- one list of apps in two places
 is "apps: name, version, https, SHA-256" "$(grep -v '^#' config/apps.tsv | grep -cvE $'^[a-z0-9_.]+\t[^\t]+\t[^\t]+\thttps://[^\t]+\t[0-9a-f]{64}$')" 0

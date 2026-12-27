@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-27
+
+### Changed
+- `qt` is a list for arrows and OK, like the start screen. A digit still opens its line, now
+  at once, and the T9 keyboard no longer stays over half of the screen after it. OK with
+  nothing typed used to close the menu.
+- Network check and scan ask for no address: the phone knows its own and the router's. The
+  scan shows who is on the network as a list, and OK on a host shows its open ports.
+- A file is chosen from a list, not typed as a path; `qt` asks Android for access to files itself.
+- A dot in an address: `1` among letters, `*` among digits. There was no practical way to type an IP.
+- Long text is read with the arrows, and Back stops a check that takes too long.
+
+### Fixed
+- JSON could not be left from the phone's keys: it waited for Ctrl+D.
+- No network, a name that does not exist and a site that does not answer are said in words;
+  DNS used to show four empty headings.
+- A long redirect address pushed the status code of a website off the screen.
+- Text that is not Base64 is said to be so; what was decoded cannot confuse the terminal.
+
 ## [2.1.2] — 2026-12-25
 
 ### Fixed

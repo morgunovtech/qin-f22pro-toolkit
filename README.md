@@ -45,7 +45,7 @@ scripts/
   qin-root.sh       root for the menus, asked for once per visit
   qin-screen.sh     keeps the screen upright while a menu is open
   qin-start-boot.sh opens Termux after a reboot, for the start screen
-  qt                Qin quick tools — a one-key Termux menu (no root, every net call times out)
+  qt                Qin quick tools — a Termux menu for arrows and OK (no root, every net call times out)
 config/
   apps.tsv          what the installer downloads: version, address, SHA-256
   irblaster-macros.sample.json   the macro file format for the IR Blaster app
@@ -106,9 +106,9 @@ without it, nor on a second one.
 |---|---|
 | **TV / AC remote** | IR Blaster → *Remotes* → pick your set → aim at the device from 1–3 m. Works offline. |
 | **"Mute every TV" (office)** | IR Blaster → *Macros* → run the mute macro; it replays dozens of brand mute codes in sequence. Built from a universal TV remote — see [docs/IR.md](docs/IR.md). |
-| **Network / DNS / site check** | Termux → `qt` → `1` ping gateway/internet/DNS, `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request has a time limit: 2 s a ping reply or a hop, 5 s a DNS query, 10 s an HTTP request. |
-| **Files & data** | `qt` → `6` SHA-256 + MD5 of a file, `7` base64 / hex, `8` pretty-print JSON, `9` Android version, free space and memory, `s` SSH to your own host. Also `zip`, `jq`, `ssh`. |
-| **Who's on my LAN / open ports** | `qt` → `5` nmap: type your gateway, see live hosts, then probe one host's top-100 ports. **Your own / work network only.** |
+| **Network / DNS / site check** | Termux → `qt` → `1` this phone's address, ping of the router and the internet, DNS — nothing to type; `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request has a time limit: 2 s a ping reply, 1 s a hop, 5 s a DNS query, 10 s an HTTP request. |
+| **Files & data** | `qt` → `6` SHA-256 + MD5 of a file, `7` base64 / hex, `8` pretty-print JSON (a file is picked from a list), `9` Android version, free space and memory, `s` SSH to your own host. Also `zip`, `jq`, `ssh`. |
+| **Who's on my LAN / open ports** | `qt` → `5` nmap: choose this network, see who answers, then the top-100 ports of the host you pick. **Your own / work network only.** |
 | **What my apps phone home to** | PCAPdroid — a local VPN on this phone only; shows which app talks to which host. |
 | **Wi-Fi around me** | WiFiAnalyzer — channels, signal, congestion. |
 | **QR / barcodes** | Binary Eye — offline, also generates codes. Does not auto-open links. |
@@ -168,8 +168,14 @@ The letters in Termux are bigger than its own: 32 instead of 22. Pinch the termi
 change that; the installer keeps the size you chose. The Back key leads one step back
 in a menu; for that it is Escape in Termux.
 
-**`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux and is the one-key
-menu above. No root, no listening services, every network call has a timeout.
+**`qt`** lives on the phone at `$PREFIX/bin/qt` in Termux. Everything in it is done with
+the phone's keys: arrows and OK, or the digit of a line; Back leads one step back and
+stops a check that takes too long; long text is read with the arrows. Only names and
+addresses are typed: `#` switches letters and digits of the T9 keyboard, and a dot is `1`
+among letters and `*` among digits. For files Termux asks Android for access the first
+time you need one.
+
+No root, no listening services, every network call has a timeout.
 It speaks English, or Russian when the locale is Russian (`LC_ALL`,
 `LC_MESSAGES` or `LANG` starting with `ru`). To pick the language whatever the
 locale:
