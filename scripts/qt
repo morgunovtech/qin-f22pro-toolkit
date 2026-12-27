@@ -388,7 +388,8 @@ trace() {
   say "$S_TRACE_TO" "$a"
   run hops "$a"
 }
-hops() { traceroute -n -w 1 -q 1 -m 20 "$1" 2>&1 | tail -n +2; }
+# Without the title; cat passes every hop on as it comes.
+hops() { traceroute -n -w 1 -q 1 -m 20 "$1" 2>&1 | { IFS= read -r _; cat; }; }
 
 net_scan() {
   local net hosts=() names=() h rc
