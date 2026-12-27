@@ -95,7 +95,8 @@ A Mac has no infrared, so for it the phone is a Bluetooth keyboard. The app *Mac
 ```
 
 Pair the phone with the Mac once. After that *Remote* → *Mac* is all: it turns Bluetooth on, connects by
-itself in a few seconds and tries again when it fails; nothing is touched on the Mac. *Remote* opens it at
+itself in a few seconds and tries again when it fails; nothing is touched on the Mac. With several computers
+paired it takes the one connected last; to change it, connect to the phone from the other one. *Remote* opens it at
 once when it was the last one used. It is connected only while it is on the screen. When another app has been the keyboard before, it turns Bluetooth off and on once by itself.
 
 Point the phone's IR transmitter at your own equipment only.

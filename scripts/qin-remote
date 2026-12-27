@@ -41,11 +41,11 @@ MIDEA_HELP=$AIR_HELP
 stop() { clear; printf '\n%s\n\n%s' "$1" "$GO"; IFS= read -rsn1; exit 1; }
 
 # remotes — a line for every key: number of the remote, its kind, its name, the key, the code. The same key has several names
-# in the app. A remote with the name of another kind of remote gets its own kind after the name: "Bedroom (air)".
+# in the app. Of the codes only numbers are taken: they go into a command of root. A remote with the name of another kind of remote gets its own kind after the name: "Bedroom (air)".
 # An air conditioner is known by its temperature, a receiver by its keys for sources; others are left out.
 # LG's Home is not in the app's list for LG; the code is LG's own, for every remote of that make (they begin with 20DF).
 remotes() {
-  jq -r '{UP:["UP"], DOWN:["DOWN"], LEFT:["LEFT"], RIGHT:["RIGHT"], OK:["OK"], BACK:["BACK","RETURN","EXITRETURN"],
+  jq -r 'def hex: type == "string" and test("^[0-9A-Fa-f]{1,8}$"); {UP:["UP"], DOWN:["DOWN"], LEFT:["LEFT"], RIGHT:["RIGHT"], OK:["OK"], BACK:["BACK","RETURN","EXITRETURN"],
       POWER:["POWER"], MUTE:["MUTE"], LOUD:["VOL+","VOLUP"], QUIET:["VOL-","VOLDN"], NEXT:["CH+","P+"], PREV:["CH-","P-"],
       HOME:["HOME"], MENU:["MENU","SETTINGSMENU","SETTINGS"], SOURCE:["AVSOURCE","INPUT","SOURCE"], PLAY:["PLAY","PAUSE"],
       TV:["TV"], BD:["BDDVD"], SAT:["SATCATV"], GAME:["GAME"], VIDEO:["VIDEO"], CD:["SA-CDCD"],
@@ -53,10 +53,10 @@ remotes() {
       TIMER:["TIMER","TIMERON"], TIMEROFF:["TIMEROFF"], LIGHT:["LED","LEDSOUND"], FOLLOW:["FOLLOWMODE"]} as $names
     | (if type == "array" then . else .remotes end) | to_entries[] | .key as $n | .value.name as $name
     | [.value.buttons[] | {i: (.image // "" | ascii_upcase | gsub("[ _/]"; "")), c:
-        (if .rawData != null then (if .rawData | test("^[0-9]+( [0-9]+)+$") then "raw \(.frequency // 38000) \(.rawData)" else null end)
-         elif .protocol == null then .code
-         elif .protocol == "nec" then "0x\(.protocolParams.hex)"
-         elif .protocol | test("^sony(12|15|20)$") then "\(.protocol) \(.protocolParams.address) \(.protocolParams.command)"
+        (if .rawData != null then (if .rawData | test("^[0-9]+( [0-9]+)+$") then "raw \(.frequency | if type == "number" and . >= 1 then floor else 38000 end) \(.rawData)" else null end)
+         elif .protocol == null then (.code | numbers) // null
+         elif .protocol == "nec" and (.protocolParams.hex | hex) then "0x\(.protocolParams.hex)"
+         elif (.protocol | test("^sony(12|15|20)$")) and (.protocolParams.address | hex) and (.protocolParams.command | hex) then "\(.protocol) \(.protocolParams.address) \(.protocolParams.command)"
          else null end)} | select(.c != null)] as $b
     | [$names | to_entries[] | .key as $k | first(.value[] as $x | $b[] | select(.i == $x) | .c) | {k: $k, c: .}] as $keys
     | [$keys[].k] as $has
@@ -66,7 +66,8 @@ remotes() {
     | (if $kind != "TV" or ($has | contains(["HOME"])) or ($keys[0].c | if type == "number" then (. / 65536 | floor) != 8415 else test("^0x20DF"; "i") | not end)
        then $keys else $keys + [{k: "HOME", c: 551501505}] end)[]
     | [$n, $kind, $name, .k, .c] | @tsv' 2>/dev/null |
-    awk -F '\t' -v OFS='\t' -v mac="$MAC" 'BEGIN {kind[mac]="MAC"} !($3 in kind) {kind[$3]=$2} kind[$3] != $2 {$3=$3 " (" tolower($2) ")"} 1'
+    awk -F '\t' -v OFS='\t' -v mac="$MAC" 'BEGIN {taken[mac]=1} {id=$3 FS $2}
+      !(id in name) {n=$3; while (n in taken) n=n " (" tolower($2) ")"; taken[n]=1; name[id]=n} {$3=name[id]} 1'
 }
 
 # use NAME — takes the keys of this remote: SENDS says what a key of the phone sends, SAY what is written then.
@@ -82,7 +83,7 @@ use() {
     else case $'\n'${CODES[$k]}$'\n' in *$'\n'"$c"$'\n'*) ;; *) CODES[$k]+=${CODES[$k]:+$'\n'}$c;; esac; fi
   done <<< "$ALL"
   mkdir -p "${LAST%/*}" 2>/dev/null && printf '%s\n' "$NAME" > "$LAST"
-  case ${CODES[WARMER]} in state*) KIND=MIDEA; CODES[OFF]=${CODES[POWER]}; AIR_STATE=$LAST.air.${NAME//[^[:alnum:]]/_}
+  case ${CODES[*]} in *state*) KIND=MIDEA; CODES[OFF]=${CODES[POWER]}; n=${NAME//\%/%25}; AIR_STATE=$LAST.air.${n//\//%2F}
     ON=''; read -r ON TEMP MODE FAN SLEEP _ 2>/dev/null < "$AIR_STATE"
     [[ "$ON $TEMP $MODE $FAN $SLEEP" =~ ^[01]\ (1[7-9]|2[0-9]|30)\ [0-4]\ [0-3]\ [01]$ ]] || { ON=0; TEMP=24; MODE=0; FAN=0; SLEEP=0; };;
   esac
@@ -124,7 +125,6 @@ midea_key() {
       esac;;
   esac
   case $MODE in 1|2) FAN=0;; esac   # drying and auto choose the speed themselves
-  echo "$ON $TEMP $MODE $FAN $SLEEP" > "$AIR_STATE"
 }
 midea_wave() {
   local i j b turn
@@ -164,14 +164,16 @@ signal() {
 send() {
   local c codes=${SENDS[$1]:+${CODES[${SENDS[$1]}]}} calls='' n=0 state=''
   [ -n "$codes" ] || { say "$NONE"; return; }
-  [[ $codes != *state* ]] || { state=1; midea_key "${SENDS[$1]}"; }
+  [[ $codes != *state* ]] || { state="$ON $TEMP $MODE $FAN $SLEEP"; midea_key "${SENDS[$1]}"; }
   while IFS= read -r c; do
     # A pause between them: with 0.05 s a device of the second code obeyed only now and then.
     signal "$c"; n=$((n+1)); [ $n = 1 ] || calls+="$SYS/sleep 0.3; "
     calls+="$SYS/service call consumer_ir 2 s16 com.termux i32 $HZ i32 ${#WAVE[@]} $(printf 'i32 %s ' "${WAVE[@]}"); "
   done <<< "$codes"
-  if [ "$(root -c "$calls" | grep -c 'Parcel(00000000 ')" != $n ]; then say "$FAILED"
-  elif [ -n "$state" ]; then say "$(midea_says)"; else say "${SAY[$1]}"; fi
+  if [ "$(root -c "$calls" | grep -c 'Parcel(00000000 ')" != $n ]; then
+    [ -z "$state" ] || read -r ON TEMP MODE FAN SLEEP <<< "$state"   # what was not sent did not happen
+    say "$FAILED"
+  elif [ -n "$state" ]; then echo "$ON $TEMP $MODE $FAN $SLEEP" > "$AIR_STATE"; say "$(midea_says)"; else say "${SAY[$1]}"; fi
 }
 # While the on-screen keyboard is up the screen is shorter and this line lands on another: LOW asks for the screen anew.
 say() { local h; h=$(stty size); [ "${h% *}" -ge "$ROW" ] 2>/dev/null || LOW=1; printf '\033[%d;1H\033[K  %s' "$ROW" "$1"; }

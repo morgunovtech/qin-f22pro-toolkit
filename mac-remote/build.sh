@@ -6,8 +6,11 @@
 set -eo pipefail
 cd "$(dirname "$0")"
 KEY=${QIN_MAC_KEY:-$HOME/.config/qin-f22pro/mac-remote.jks}; PASS=prototype
-W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 for x in adb python3 jarsigner keytool; do command -v $x >/dev/null || { echo "Not found: $x"; exit 1; }; done
+# shellcheck source=scripts/qin-host.sh
+. ../scripts/qin-host.sh   # TMP
+preflight   # the phone is a Qin, and both steps below go to this very one
+W=$TMP
 in_termux() { adb shell run-as com.termux sh; }
 # shellcheck disable=SC2016
 { echo 'export HOME=/data/data/com.termux/files/home PREFIX=/data/data/com.termux/files/usr
@@ -19,7 +22,7 @@ D=$(mktemp -d); trap "rm -r $D" EXIT; cd "$D" && base64 -d > Remote.java <<END'
 ecj -d out Remote.java >&2 && dx --dex --output=classes.dex out >&2 && echo DEX && base64 classes.dex'; } | in_termux > "$W/out"
 awk 'on; /^DEX/{on=1}' "$W/out" | tr -d '\r\n' | base64 -d > "$W/classes.dex"
 [ -s "$W/classes.dex" ] || { echo "Not compiled:"; cat "$W/out"; exit 1; }
-python3 pack.py "$W/classes.dex" "$W/mac.apk"
+python3 pack.py < "$W/classes.dex" > "$W/mac.apk"
 [ -e "$KEY" ] || { mkdir -p "$(dirname "$KEY")"; keytool -genkeypair -keystore "$KEY" -storepass $PASS -keypass $PASS -alias k \
   -keyalg RSA -keysize 2048 -validity 10000 -dname CN=qin-f22pro-toolkit; }
 jarsigner -keystore "$KEY" -storepass $PASS "$W/mac.apk" k >/dev/null

@@ -77,8 +77,8 @@ half-way, run it again.
 - `--dns` — also turn on Private DNS that blocks ads and trackers
   (`dns.adguard-dns.com`). Off by default: AdGuard then answers the phone's name lookups.
 
-`./uninstall.sh` removes the menus and puts back the settings that were there. It never
-removes apps, because their data would go too.
+`./uninstall.sh` removes the menus and puts back the settings that were there. Apps
+stay, because their data would go too; only our own *Mac*, which keeps none, is removed.
 
 ### What one command cannot do
 

@@ -13,6 +13,8 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -43,6 +45,12 @@ public class Remote extends Activity {
     private boolean restarted;
     private boolean opening;
     private int again;
+    /** Which of the paired computers is tried now, while it is not known which one is meant. */
+    private int turn;
+    /** The keys that are down on the Mac now. */
+    private int heldKey, heldMedia;
+    /** What is done when the answer waited for while leaving does not come. */
+    private Runnable limit;
     private String status = "";
 
     private static byte[] bytes(int... values) {
@@ -79,6 +87,7 @@ public class Remote extends Activity {
         opening = adapter.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
             @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
                 opening = false;
+                if (!visible) { adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy); return; }
                 hid = (BluetoothHidDevice) proxy;
                 register(4);
             }
@@ -111,11 +120,17 @@ public class Remote extends Activity {
         restarted = true;
         show(say("Restarting Bluetooth...", "Перезапускаю Bluetooth..."));
         adapter.disable();
-        later(500, new Runnable() { @Override public void run() {
-            int state = adapter.getState();
-            if (state == BluetoothAdapter.STATE_OFF) adapter.enable();
-            if (state == BluetoothAdapter.STATE_ON && hid == null) { if (visible) open(); } else later(500, this);
-        } });
+        later(500, new Runnable() {
+            private int left = 40;
+            @Override public void run() {
+                int state = adapter.getState();
+                if (state == BluetoothAdapter.STATE_ON && hid == null) { if (visible) open(); return; }
+                if (left-- == 0) { restarted = false; if (visible) show(off()); return; }
+                // Also after the screen is left: it was on before, and we have turned it off.
+                if (state == BluetoothAdapter.STATE_OFF) adapter.enable();
+                later(500, this);
+            }
+        });
     }
     private void later(int ms, Runnable what) { screen.postDelayed(what, ms); }
 
@@ -129,14 +144,20 @@ public class Remote extends Activity {
         if (connected) {
             release();
             hid.disconnect(mac);
-            later(3000, new Runnable() { @Override public void run() { if (leaving) leave(); } });
+            within(3000, new Runnable() { @Override public void run() { leave(); } });
         } else leave();
     }
     private void leave() {
         if (!registered || hid == null || !hid.unregisterApp()) { left(); return; }
-        later(2000, new Runnable() { @Override public void run() { if (leaving) left(); } });
+        within(2000, new Runnable() { @Override public void run() { left(); } });
+    }
+    private void within(int ms, Runnable otherwise) {
+        screen.removeCallbacks(limit);
+        limit = otherwise;
+        if (otherwise != null) later(ms, otherwise);
     }
     private void left() {
+        within(0, null);
         if (hid != null) adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE, hid);
         hid = null; opening = connected = registered = leaving = false;
         if (visible) open();
@@ -150,9 +171,11 @@ public class Remote extends Activity {
         }
         @Override public void onConnectionStateChanged(BluetoothDevice device, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED) {
-                mac = device; connected = true; again = 5; show(say("Connected", "Связь есть"));
+                mac = device; connected = true; again = 5;
+                getPreferences(MODE_PRIVATE).edit().putString("mac", device.getAddress()).apply();
+                show(say("Connected", "Связь есть"));
             } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                connected = false;
+                connected = false; turn++;
                 if (leaving) leave();
                 else if (again-- > 0) later(1500, new Runnable() { @Override public void run() { if (visible && !connected && !leaving) connect(); } });
                 else show(say("No connection. Any key: try again", "Нет связи. Любая кнопка: ещё раз"));
@@ -163,15 +186,22 @@ public class Remote extends Activity {
         }
     };
 
-    /** The computer paired with the phone; when there is none, the phone lets itself be found. */
+    /** The computer connected last, while it is paired; with none yet, the paired ones in turn. To take another one,
+     *  connect to the phone from it. */
+    private BluetoothDevice computer() {
+        String last = getPreferences(MODE_PRIVATE).getString("mac", "");
+        List<BluetoothDevice> all = new ArrayList<>();
+        for (BluetoothDevice d : adapter.getBondedDevices()) {
+            BluetoothClass c = d.getBluetoothClass();
+            if (d.getAddress().equals(last)) return d;
+            if (c != null && c.getMajorDeviceClass() == BluetoothClass.Device.Major.COMPUTER) all.add(d);
+        }
+        return all.isEmpty() ? null : all.get(turn % all.size());
+    }
+    /** When no computer is paired, the phone lets itself be found. */
     private void connect() {
         if (hid == null || !registered) return;
-        if (mac == null) {
-            for (BluetoothDevice d : adapter.getBondedDevices()) {
-                BluetoothClass c = d.getBluetoothClass();
-                if (c != null && c.getMajorDeviceClass() == BluetoothClass.Device.Major.COMPUTER) { mac = d; break; }
-            }
-        }
+        mac = computer();
         if (mac == null) {
             show(say("On the Mac: Settings, Bluetooth, this phone, Connect", "На Mac: Настройки, Bluetooth, этот телефон, Подключить"));
             startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE));
@@ -218,7 +248,7 @@ public class Remote extends Activity {
     }
     private void keyboard(int modifiers, int key) { hid.sendReport(mac, KEYBOARD, bytes(modifiers, key)); }
     private void consumer(int usage) { hid.sendReport(mac, MEDIA, bytes(usage & 0xFF, usage >> 8)); }
-    private void release() { if (connected) { keyboard(0, 0); consumer(0); } }
+    private void release() { heldKey = heldMedia = 0; if (connected) { keyboard(0, 0); consumer(0); } }
 
     @Override public boolean onKeyDown(int code, KeyEvent event) {
         int key = key(code), media = media(code);
@@ -227,14 +257,16 @@ public class Remote extends Activity {
         if (leaving) return true;
         else if (hid == null || !adapter.isEnabled()) open();
         else if (!connected) { again = 5; connect(); }
-        else if (key != 0) keyboard(code == KeyEvent.KEYCODE_2 ? CONTROL_COMMAND : 0, key);
-        else consumer(media);
+        else if (key != 0) { heldKey = code; keyboard(code == KeyEvent.KEYCODE_2 ? CONTROL_COMMAND : 0, key); }
+        else { heldMedia = code; consumer(media); }
         return true;
     }
     @Override public boolean onKeyUp(int code, KeyEvent event) {
         if (code == KeyEvent.KEYCODE_0 || code == KeyEvent.KEYCODE_7) { moveTaskToBack(true); return true; }
         if (key(code) == 0 && media(code) == 0) return super.onKeyUp(code, event);
-        if (hid != null && !leaving) release();
+        // Only the key that is let go: another one may still be held.
+        if (code == heldKey) { heldKey = 0; if (hid != null && connected) keyboard(0, 0); }
+        if (code == heldMedia) { heldMedia = 0; if (hid != null && connected) consumer(0); }
         return true;
     }
 }

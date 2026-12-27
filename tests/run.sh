@@ -333,6 +333,14 @@ jq 'map(select(.name == "LG" or .name == "Air") | .name = "Bedroom")' "$W/remote
 is "remote: one name for two kinds is two remotes" "$(remote '1 UP 7 UP' "$W/two.json")$(cat "$W/home/remote")" "20DF0001 38000,3,4500,4200,600 Bedroom (air)"
 jq 'map(select(.name == "LG") | .buttons |= map(select(.image == "UP" or .image == "DOWN" or .image == "OK") | {image, protocol: "nec", protocolParams: {hex: "20df00FF"}}))' "$W/remotes.json" > "$W/two.json"
 is "remote: Home of an LG with codes as text" "$(remote 2 "$W/two.json")" "20DF3EC1 "
+jq '[.[] | select(.name == "TCL" or .name == "Air" or .name == "LG") | if .name == "LG" then .name = "Bedroom (air)" else .name = "Bedroom" end] | [.[0], .[2], .[1]]' "$W/remotes.json" > "$W/two.json"
+is "remote: a name made for one is not taken from another" "$(remote '+7 1 UP 7 UP 7 UP' "$W/two.json")" "00FD0001 38000,3,4500,4200,600 20DF0001 "
+jq 'map(select(.name == "Midea")) | .[1] = (.[0] | .name = "AC_1") | .[0].name = "AC-1"' "$W/remotes.json" > "$W/two.json"
+is "remote: names that differ in a sign have two states" "$(remote '+7 1 UP 7 UP' "$W/two.json")" "midea:A18048FFFF56 midea:A18048FFFF56 "
+jq --arg x "38000;echo bad >> $W/bad;" '[.[] | select(.name == "Air") | .buttons[0].frequency = $x | .buttons[2].protocolParams.hex = "a[$(echo bad >> \($x))]"]' "$W/remotes.json" > "$W/two.json"
+is "remote: only numbers of the app's file reach root" "$(remote 'UP 3' "$W/two.json")$(cat "$W/bad" 2>/dev/null)$(has 'has no such key' < "$W/screen")" "38000,3,4500,4200,600 1"
+echo "1 24 0 0 0" > "$W/home/remote.air.Midea"; echo Midea > "$W/home/remote"; mv "$S/service" "$S/service.ok"; printf '#!/bin/sh\nexit 1\n' > "$S/service"; chmod +x "$S/service"
+is "remote: what was not sent is not remembered" "$(remote 9 > /dev/null; cat "$W/home/remote.air.Midea")$(has 'Not sent' < "$W/screen")" "1 24 0 0 01"; mv "$S/service.ok" "$S/service"
 # --- the Mac is a line of the same list, when its app is there
 # shellcheck disable=SC2016
 for x in cmd am; do printf '#!%s\necho "$*" >> "$SENT.%s"; [ %s = am ] || echo package:tech.morgunov.qinmac\n' "$(type -P bash)" $x $x > "$S/$x"; chmod +x "$S/$x"; done
@@ -349,7 +357,7 @@ fi
 
 # --- the app "Mac": its package without Android's tools
 echo dex > "$W/classes.dex"
-is "mac: the package has a manifest and the code" "$(python3 mac-remote/pack.py "$W/classes.dex" "$W/mac.zip" && python3 -c 'import sys, zipfile
+is "mac: the package has a manifest and the code" "$(python3 mac-remote/pack.py < "$W/classes.dex" > "$W/mac.zip" && python3 -c 'import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1]); m = z.read("AndroidManifest.xml"); print(sorted(z.namelist()), m[:4].hex(), int.from_bytes(m[4:8], "little") == len(m))' "$W/mac.zip")" "['AndroidManifest.xml', 'classes.dex'] 03000800 True"
 
 # --- one list of apps in two places

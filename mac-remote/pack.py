@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""pack.py classes.dex OUT.apk — an unsigned package: the manifest below in Android's binary form, and the code.
+"""pack.py < classes.dex > OUT.apk — an unsigned package: the manifest below in Android's binary form, and the code.
 There are no resources, so Android's own tools are not needed. Sign it with jarsigner."""
-import struct, sys, zipfile
+import io, struct, sys, zipfile
 
 ANDROID = 'http://schemas.android.com/apk/res/android'
 PACKAGE, VERSION = 'tech.morgunov.qinmac', (1, '1.0')
@@ -50,6 +50,8 @@ def axml(root):
     ids = chunk(0x180, b'', struct.pack('<%dI' % len(IDS), *sorted(IDS.values())))
     return chunk(3, b'', strings + ids + body)
 
-with zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED) as z:
-    for name, data in ('AndroidManifest.xml', axml(MANIFEST)), ('classes.dex', open(sys.argv[1], 'rb').read()):
+out = io.BytesIO()
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for name, data in ('AndroidManifest.xml', axml(MANIFEST)), ('classes.dex', sys.stdin.buffer.read()):
         z.writestr(zipfile.ZipInfo(name, (2020, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
+sys.stdout.buffer.write(out.getvalue())
