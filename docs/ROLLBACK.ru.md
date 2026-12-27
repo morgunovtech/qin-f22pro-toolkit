@@ -5,10 +5,10 @@
 
 ## Одной командой
 
-`./uninstall.sh` убирает `qt`, стартовый экран и его скрипт из `/data/adb` и возвращает
+`./uninstall.sh` убирает `qt`, `qin-remote`, приложение «Mac», стартовый экран и его скрипт из `/data/adb` и возвращает
 настройки Termux, поворот экрана и Private DNS, какими они были до первой установки.
-Если стоит и проект игр, стартовый экран остаётся ему. Приложения и пакеты Termux
-остаются; команда назовёт те, что поставил установщик.
+Если стоит и проект игр, стартовый экран остаётся ему. Остальные приложения и
+пакеты Termux остаются; команда назовёт те, что поставил установщик.
 
 Если стартовый экран ставила версия 1.5.0 или старше, прежние настройки Termux
 нигде не записаны: команда уберёт две строки, которые та добавила.
@@ -75,7 +75,7 @@ scripts/qin.sh restore-launcher --apply
 
 - `adb shell "su -c 'cd /data/adb && rm -rf qin-start/state/open && sh qin-start/qin-screen.sh as-was && rm -r service.d/qin-start-boot.sh qin-start'"`:
   экран поворачивается как раньше, и Termux больше не открывается после перезагрузки. Сначала закройте Termux.
-- В Termux: `rm $PREFIX/bin/qin-start $PREFIX/bin/qin-root.sh ~/.hushlogin` (последнее
+- В Termux: `rm -f $PREFIX/bin/qin-start $PREFIX/bin/qin-remote $PREFIX/bin/qin-root.sh ~/.hushlogin` (последнее
   возвращает приветствие Termux; оставьте, если файл был ваш) и удалите из `~/.bashrc`
   строку, которая кончается на `# qin-start`.
 - В `~/.termux/termux.properties` удалите `hide-soft-keyboard-on-startup = true`,

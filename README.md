@@ -37,7 +37,7 @@ with the D-pad, launch with OK.
 
 ```
 install.sh          one command: apps, Termux with qt, the start screen
-uninstall.sh        takes it off again; the apps stay
+uninstall.sh        takes it off again; the apps stay, except our Mac
 scripts/
   qin.sh            install / check / back up from a Mac or Linux box (adb)
   qin-host.sh       the part of the installer shared with the games project
@@ -45,6 +45,7 @@ scripts/
   qin-root.sh       root for the menus, asked for once per visit
   qin-screen.sh     keeps the screen upright while a menu is open
   qin-start-boot.sh opens Termux after a reboot, for the start screen
+  qin-remote        TVs, receivers, air conditioners and a Mac by the phone's own keys
   qt                Qin quick tools — a Termux menu for arrows and OK (no root, every net call times out)
 config/
   apps.tsv          what the installer downloads: version, address, SHA-256
@@ -76,8 +77,8 @@ half-way, run it again.
 - `--dns` — also turn on Private DNS that blocks ads and trackers
   (`dns.adguard-dns.com`). Off by default: AdGuard then answers the phone's name lookups.
 
-`./uninstall.sh` removes the menus and puts back the settings that were there. It never
-removes apps, because their data would go too.
+`./uninstall.sh` removes the menus and puts back the settings that were there. Apps
+stay, because their data would go too; only our own *Mac*, which keeps none, is removed.
 
 ### What one command cannot do
 
@@ -95,6 +96,7 @@ removes apps, because their data would go too.
 |---|---|
 | all the apps, `qt`, Private DNS | Termux opening by itself after a reboot |
 | the start screen when you open Termux | keeping the screen upright in it: on its side the keys may not reach it |
+| IR remotes on the touch screen, in IR Blaster | IR remotes on the phone's own keys |
 | | `backup` of IR remotes and the home screen, USB mass storage |
 
 Tested on one phone, which has root. The installer has not been run on a phone
@@ -104,7 +106,8 @@ without it, nor on a second one.
 
 | Task | How |
 |---|---|
-| **TV / AC remote** | IR Blaster → *Remotes* → pick your set → aim at the device from 1–3 m. Works offline. |
+| **TV / receiver / AC remote** | Start screen → *Remote* → aim at the device from 1–3 m. Arrows and OK are the TV's, the receiver's volume or the air conditioner's temperature; a digit is power, source, mute and so on, as the screen says; `7` is the next remote, held down it is the list. Works offline. The remotes themselves are added once, in IR Blaster → *Remotes*; how, and which kinds the keys can use: [docs/IR.md](docs/IR.md). |
+| **Mac remote** | Start screen → *Remote* → *Mac*. Over Bluetooth: arrows, OK is Enter, Back is Esc, `*` and `#` are the volume. It needs the app from `mac-remote/`, see [docs/IR.md](docs/IR.md). |
 | **"Mute every TV" (office)** | IR Blaster → *Macros* → run the mute macro; it replays dozens of brand mute codes in sequence. Built from a universal TV remote — see [docs/IR.md](docs/IR.md). |
 | **Network / DNS / site check** | Termux → `qt` → `1` this phone's address, ping of the router and the internet, DNS — nothing to type; `2` DNS records, `3` HTTP status/time/IP/headers, `4` traceroute. Every request has a time limit: 2 s a ping reply, 1 s a hop, 5 s a DNS query, 10 s an HTTP request. |
 | **Files & data** | `qt` → `6` SHA-256 + MD5 of a file, `7` base64 / hex, `8` pretty-print JSON (a file is picked from a list), `9` Android version, free space and memory, `s` SSH to your own host. Also `zip`, `jq`, `ssh`. |
@@ -123,7 +126,7 @@ without it, nor on a second one.
 
 ## The scripts
 
-`qin.sh` runs on the computer; it never flashes, resets, uninstalls apps or changes
+`qin.sh` runs on the computer; it never flashes, resets, uninstalls others' apps or changes
 security settings, and copies no secrets.
 
 ```sh
@@ -140,8 +143,9 @@ itself, one key for each line:
 
 1. **Games** — if [the games project](https://github.com/morgunovtech/ultimate-java-gaming-machine) is installed.
 2. **Tools**: `qt`.
-3. **Plain Android**: the usual home screen.
-4. **Command line**: Termux as it was.
+3. **Remote**: TVs, receivers and air conditioners by the phone's keys.
+4. **Plain Android**: the usual home screen.
+5. **Command line**: Termux as it was.
 
 What is not installed is not in the list, and the digits move up. A digit is
 enough, or arrows and OK. The same screen comes up whenever you open Termux. The

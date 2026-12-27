@@ -23,8 +23,8 @@ This repo must never carry anything device-unique or redistributed:
 ## What it creates outside the repo
 
 No bots, servers, API keys, DNS records, or cloud projects. On the phone `install.sh`
-leaves apps, `qt`, `qin-start` and `qin-root.sh` in Termux, a line in `~/.bashrc`,
-`/data/adb/qin-start` and a start-up script; `docs/ROLLBACK.md` says how to remove
+leaves apps, `qt`, `qin-remote`, `qin-start` and `qin-root.sh` in Termux, a line in `~/.bashrc`,
+`/data/adb/qin-start` and a start-up script; `mac-remote/build.sh`, run separately, adds our app *Mac*; `docs/ROLLBACK.md` says how to remove
 them. Tearing it down is `gh repo delete`.
 
 ## Conventions
@@ -37,4 +37,4 @@ them. Tearing it down is `gh repo delete`.
   `config/toolkit.pin`. A change in them that both must have: raise `QIN_SHARED` in
   `qin-root.sh`, release here, then move the pin there.
 - Scripts are POSIX/bash, dependency-free ; `scripts/qin.sh` never flashes,
-  resets, uninstalls apps, changes security settings, or copies secrets.
+  resets, uninstalls apps of others, changes security settings, or copies secrets.

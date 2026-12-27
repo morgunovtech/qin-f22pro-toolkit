@@ -1,13 +1,13 @@
 #!/bin/bash
 # qin.sh — install, check and back up the Qin F22 Pro multitool from a Mac or a Linux box.
 #   qin.sh install [--no-start] [--dns]   apps, Termux with `qt`, the start screen; safe to run again (= ./install.sh)
-#   qin.sh uninstall          takes it off and puts the previous settings back; the apps stay (= ./uninstall.sh)
+#   qin.sh uninstall          takes it off with our app Mac and puts the previous settings back; other apps stay (= ./uninstall.sh)
 #   qin.sh check              read-only: is everything in place?
 #   qin.sh backup             copy settings from the phone into backup/<date>/
 #   qin.sh restore-launcher [--apply]   home-screen layout from config/launcher_4_by_4.db (dry-run unless --apply)
 #   qin.sh start install      the start screen: Termux opens after a reboot with tools, games or Android; start remove
 # --no-start leaves Termux as it is, without the start screen; --dns turns on ad-blocking Private DNS (AdGuard).
-# Never flashes, resets, uninstalls apps or changes security settings. No secrets are copied.
+# Never flashes, resets, uninstalls apps of others or changes security settings. No secrets are copied.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD
@@ -31,7 +31,11 @@ install() {
     # shellcheck disable=SC2086
     packages $PACKAGES_QT
     put scripts/qt qt && ok "tools: the command qt in Termux"
-    if [ $START = 1 ]; then start qt install; termux_root; fi
+    if [ $START = 1 ]; then
+      start qt install; termux_root
+      # It sends through root, by the file qin-root.sh that comes with the start screen.
+      [ $ROOTED = 0 ] || { put scripts/qin-remote qin-remote && ok "remote on the phone's keys: the command qin-remote"; }
+    fi
     if [ $WANT_DNS = 1 ]; then dns_on; fi
   fi
   todo "IR Blaster: add the remotes of your devices (docs/IR.md)"
@@ -77,10 +81,12 @@ uninstall() {
   may_remove || { finish; return; }
   dns_back
   if [ -n "$(version_of com.termux)" ]; then
-    [ "$(echo "rm -f $U/usr/bin/qt; [ -e $U/usr/bin/qt ] || echo gone" | termux)" = gone ] && ok "qt is gone" || bad "qt is still there"
+    # A remote that is open now would go on sending without its file.
+    [ "$(echo "/system/bin/pkill -f $U/usr/bin/qin-remote; rm -f $U/usr/bin/qt $U/usr/bin/qin-remote $KEEP/remote $KEEP/remote.air.*; [ -e $U/usr/bin/qt ] || [ -e $U/usr/bin/qin-remote ] || echo gone" | termux)" = gone ] && ok "qt and the remote are gone" || bad "qt or the remote is still there"
   fi
+  [ -z "$(version_of tech.morgunov.qinmac)" ] || { adb uninstall tech.morgunov.qinmac </dev/null >/dev/null && ok "the app Mac is gone" || bad "the app Mac is still there"; }
   base_remove qt games
-  echo "  The apps stay, with what you keep in them. To remove one: adb uninstall PACKAGE (config/apps.tsv)"
+  echo "  The other apps stay, with what you keep in them. To remove one: adb uninstall PACKAGE (config/apps.tsv)"
   finish
 }
 
@@ -89,6 +95,7 @@ check() {
   v=$(version_of de.kai_morich.simple_usb_terminal); [ -n "$v" ] && ok "Simple USB Terminal $v" || note "Simple USB Terminal is optional and built by hand (docs/APPS.md)"
   echo "== Termux"
   in_termux usr/bin/qt && ok "qt installed" || bad "qt missing"
+  in_termux usr/bin/qin-remote && ok "remote on the keys installed" || note "no remote on the keys (it needs root and the start screen)"
   in_termux usr/bin/qin-start && ok "start screen installed" || note "no start screen (qin.sh start install)"
   in_termux usr/bin/games && ok "games menu installed" || note "no games: https://github.com/morgunovtech/ultimate-java-gaming-machine"
   echo "== settings"

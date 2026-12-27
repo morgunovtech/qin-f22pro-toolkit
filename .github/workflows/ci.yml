@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck scripts
-        run: shellcheck install.sh uninstall.sh scripts/qin.sh scripts/qin-host.sh scripts/qt scripts/qin-root.sh scripts/qin-screen.sh scripts/qin-start scripts/qin-start-boot.sh tests/run.sh
+        run: shellcheck install.sh uninstall.sh mac-remote/build.sh scripts/qin.sh scripts/qin-host.sh scripts/qt scripts/qin-root.sh scripts/qin-screen.sh scripts/qin-start scripts/qin-remote scripts/qin-start-boot.sh tests/run.sh
       - name: tests without a phone
         run: tests/run.sh
 
