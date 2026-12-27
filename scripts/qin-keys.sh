@@ -31,9 +31,12 @@ lang() {
 open() {
   c=$T/files/usr/bin/$1
   case $1 in
-    # Not by monkey: it would switch the turning of the screen on.
-    *.*) n=$("$SYS/cmd" package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$1" | tail -n 1)
-      case $n in */*) "$SYS/am" start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$n";; esac; return;;
+    # Not by monkey: it would switch the turning of the screen on. An app with two icons has no answer of its own to the
+    # first question: Android names its window of choice, so the list is asked too and only this app's names count.
+    *.*) n=$(for q in resolve-activity query-activities; do
+        "$SYS/cmd" package $q --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$1"
+      done | sed -n "s|^ *\($1/[^ ]*\).*|\1|p" | head -n 1)
+      [ -z "$n" ] || "$SYS/am" start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$n"; return;;
     games) if "$SYS/pgrep" -f "bash $c\$"; then "$SYS/am" start -n com.termux/.app.TermuxActivity; return; fi;;
     *) "$SYS/pkill" -f "bash $c\$" && sleep 0.5;;
   esac
@@ -60,7 +63,8 @@ keys() {
       # shellcheck disable=SC3045  # both shells of the phone have it: mksh, and Magisk's busybox at boot
       if read -r -t "$HOLD" _ k2 v2; then case "$k2 $v2" in "$k UP") break;; esac; else held=1; break; fi
     done
-    [ -n "$held" ] || continue
+    # Something else may have come up meanwhile, a call for one.
+    [ -n "$held" ] && at_home || continue
     "$SYS/cmd" vibrator_manager synced -d qin-keys oneshot 40 >/dev/null 2>&1 </dev/null
     [ "$a" != torch ] || torch
     let_go "$k"

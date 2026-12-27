@@ -221,18 +221,19 @@ H=$W/hold; mkdir -p "$H/sys" "$H/t/files/usr/bin"; echo 0 > "$H/torch"; : > "$H/
 # shellcheck disable=SC2016
 printf '#!/bin/bash\necho "  mCurrentFocus=Window{1 u0 $(cat %s)/x.Y}"\n' "$H/front" > "$H/sys/dumpsys"
 for x in am cmd input; do printf '#!/bin/bash\necho "%s $*" >> %s\n' "$x" "$H/did" > "$H/sys/$x"; done
-printf '#!/bin/bash\nexit 1\n' | tee "$H/sys/pkill" > "$H/sys/pgrep"; echo 'case $* in *resolve-activity*) echo org.example.app/.Main;; esac' >> "$H/sys/cmd"; printf '#!/bin/bash\necho ru-RU\n' > "$H/sys/getprop"
+printf '#!/bin/bash\nexit 1\n' | tee "$H/sys/pkill" > "$H/sys/pgrep"; echo 'case $* in *resolve-activity*) echo android/com.android.internal.app.ResolverActivity;; *query-activities*) echo "    org.example.app/.Main";; esac' >> "$H/sys/cmd"; printf '#!/bin/bash\necho ru-RU\n' > "$H/sys/getprop"
 chmod +x "$H/sys/"*; mkdir -p "$H/t/files/home"; for x in games qt; do cp "$H/t/files/usr/bin/qin-router" "$H/t/files/usr/bin/$x"; done
 # hold KEY SECONDS — the key goes down and up; the dialer comes when it is let go, as on the phone
 hold() {
   : > "$H/did"; echo "${AT:-com.android.launcher3}" > "$H/front"
-  { echo "EV_KEY KEY_$1 DOWN"; echo "EV_SYN SYN_REPORT 00000000"; sleep "$2"; echo com.google.android.dialer > "$H/front"; echo "EV_KEY KEY_$1 UP"; } |
+  { echo "EV_KEY KEY_$1 DOWN"; echo "EV_SYN SYN_REPORT 00000000"; [ -z "$CALL" ] || { sleep 0.5; echo "$CALL" > "$H/front"; }; sleep "$2"; echo com.google.android.dialer > "$H/front"; echo "EV_KEY KEY_$1 UP"; } |
     QIN_ONCE=1 QIN_HOLD=1 QIN_SYS=$H/sys QIN_TORCH=$H/torch QIN_KEYS=$H/keys QIN_TERMUX=$H/t bash scripts/qin-keys.sh
 }
 hold 1 0.1; is "keys: a short press is the phone's own" "$(cat "$H/torch" "$H/did")" 0
 hold 1 2; got=$(cat "$H/torch"); is "keys: 1 held: the torch, then home from the dialer" "$got $(grep -c 'input keyevent 3' "$H/did")" "255 1"
 hold 1 2; is "keys: 1 held again: the torch is off" "$(cat "$H/torch")" 0
 AT=com.google.android.dialer hold 1 2; is "keys: not on the home screen: nothing" "$(cat "$H/torch" "$H/did")" 0
+CALL=com.google.android.dialer hold 1 2; is "keys: a call came while it was held: nothing" "$(cat "$H/torch" "$H/did")" 0
 hold 3 2; is "keys: 3 held: the router in a window of its own, called forward" "$(grep -c 'startservice.*QT_LANG=ru,.*usr/bin/qin-router ' "$H/did") $(tail -1 "$H/did")" "1 am start -n com.termux/.app.TermuxActivity"
 hold 2 2; is "keys: a command that is not installed opens nothing" "$(grep -c '^am' "$H/did")" 0
 printf '%s\n' '1 -' '5 org.example.app' '3 torch' > "$H/keys"
