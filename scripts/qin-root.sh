@@ -2,7 +2,7 @@
 # qin-root.sh — one root shell for a whole visit to the start screen or the games menu; both read this file.
 # Magisk shows a notice for every su, so su is called once. Commands go in through descriptor 7, answers come from 8;
 # `games` started from the start screen uses the same shell (QIN_ROOT).
-# The number grows when the files that two projects share change: an older installer leaves newer ones alone.
+# The number grows when the files that games and tools share on the phone change: an older installer leaves newer ones alone.
 QIN_SHARED=6
 SCREEN=${QIN_SCREEN:-/data/adb/qin-start/qin-screen.sh}
 SYS=${QIN_SYS:-/system/bin}

@@ -1,8 +1,7 @@
 # shellcheck shell=bash
-# qin-host.sh — the computer's side of what two projects do the same way: the check of the phone, apps from their own
-# sources, Termux, the start screen. Read by scripts/qin.sh here and by scripts/games.sh of ultimate-java-gaming-machine,
-# which fetches this file and its companions by commit and SHA-256. Before reading it: set SHARED to the folder that
-# holds scripts/ and config/ of this project.
+# qin-host.sh — the computer's side of what the tools (qin.sh) and the games (games.sh) do the same way: the check of
+# the phone, apps from their own sources, Termux, the start screen. Before reading it: set SHARED to the folder of the
+# project. When install.sh or uninstall.sh runs both parts, the first of them has QIN_MORE=1.
 U=/data/data/com.termux/files
 KEEP=/data/data/com.termux/files/home/.config/qin-f22pro   # what was there before the first install
 FAIL=0; ROOTED=0; REFUSED=0; FRESH=0; TODO=(); LIST=/data/local/tmp/qin-added   # what the installers added, one line each
@@ -43,8 +42,16 @@ find_root() {
   else REFUSED=1; note "root was refused"; todo "Magisk → Superuser: allow Shell, then run this again"; fi
 }
 
-# may_remove — a phone with root that did not give it now: half of our files would stay behind and nobody would know.
-may_remove() { [ $REFUSED = 0 ] || { bad "nothing was taken off: it needs the root that was refused"; return 1; }; }
+# may_remove [COMMAND...] — a phone with root that did not give it now, or one that had root when the COMMANDs were put
+# there and has lost it: half of our files would stay behind and nobody would know.
+# shellcheck disable=SC2120
+may_remove() {
+  [ $REFUSED = 0 ] || { bad "nothing was taken off: it needs the root that was refused"; return 1; }
+  [ $ROOTED = 0 ] || return 0
+  for x in "$@"; do
+    ! in_termux "usr/bin/$x" || { bad "nothing was taken off: '$x' was installed with root, and the phone has none now. Bring Magisk back and run this again"; return 1; }
+  done
+}
 
 # ---- apps
 
@@ -172,7 +179,7 @@ EOF
 
 # ---- the start screen and what the menus share
 
-# newer — the phone has these files from a newer release of the other project.
+# newer — the phone has these files from a newer release than this copy.
 newer() {
   there=$(echo "sed -n 's/^QIN_SHARED=//p' $U/usr/bin/qin-root.sh 2>/dev/null" | termux); ours=$(sed -n 's/^QIN_SHARED=//p' "$SHARED/scripts/qin-root.sh")
   case $there in ''|*[!0-9]*) return 1;; esac
@@ -265,7 +272,7 @@ EOF
   if [ "$1" = on ]; then ok "bigger letters in Termux (it was closed for this; open it again)"; fi
 }
 
-# start_install ME — ME is the command of the project that wants the start screen: qt or games.
+# start_install ME — ME is the command of the part that wants the start screen: qt or games.
 start_install() {
   if newer; then
     [ "$(echo "[ -e $U/usr/bin/qin-start ] && grep -q '# qin-start\$' $U/home/.bashrc && echo yes" | termux)" = yes ] || { bad "the shared files on the phone are newer than this copy of the project: git pull, then run it again"; return 1; }
@@ -302,20 +309,23 @@ EOF
   [ "$got" = gone ] && ok "Termux opens with the command line" || bad "the start screen is still in Termux: $got"
 }
 
-# The other project may be a release that knows nothing of these settings, and would leave them as they are.
-rows_note() { ! in_termux "${KEEP#"$U"/}/extra-keys" || note "the settings of Termux stay, the other project uses them: no on-screen keys, Back as Escape, bigger letters. To change them: 'extra-keys' and 'back-key' in ~/.termux/termux.properties (yours from before: ~/.config/qin-f22pro), and a pinch for the letters"; }
+rows_note() { ! in_termux "${KEEP#"$U"/}/extra-keys" || note "the settings of Termux stay, the other part uses them: no on-screen keys, Back as Escape, bigger letters. To change them: 'extra-keys' and 'back-key' in ~/.termux/termux.properties (yours from before: ~/.config/qin-f22pro), and a pinch for the letters"; }
 
-# base_remove ME OTHER — what the two projects share, unless the other one (its command in Termux) still needs it.
+# base_remove ME OTHER — what the two parts share, unless the other one (its command in Termux) still needs it.
 base_remove() {
+  # The other part is taken off next, and all of this with it.
+  if [ -n "${QIN_MORE:-}" ]; then ! has_termux || echo "rm -f $KEEP/start-$1" | termux; return 0; fi
   added
   if has_termux; then T_THERE=1; else T_THERE=0; fi
   if [ $T_THERE = 1 ]; then
     echo "rm -f $KEEP/start-$1" | termux
-    if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' of the other project too"; rows_note; return 0; fi
+    if in_termux "usr/bin/$2" && in_termux "${KEEP#"$U"/}/start-$2"; then note "the start screen stays: it was installed with '$2' too"; rows_note; return 0; fi
     # This copy does not know what a newer release has set up, so it could not put all of it back.
     if newer; then bad "the shared files on the phone are newer than this copy of the project: git pull, then run it again"; return 1; fi
-    # Only the menu of games reads the shared files; qt does not.
-    if [ "$2" = games ] && in_termux usr/bin/games; then start_remove; rows_note; return; fi
+    # Without the start screen the menus of the other part still read the shared files; only qt does without them.
+    for x in $([ "$2" = games ] && echo games || echo qin-remote qin-usb qin-router); do
+      if in_termux "usr/bin/$x"; then start_remove; rows_note; return; fi
+    done
     start_remove
   fi
   if [ $ROOTED = 1 ]; then
@@ -330,7 +340,7 @@ EOF
 )
     [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "the screen turns as before" || { bad "/data/adb/qin-start is still there: $got"; return 1; }
   fi
-  adb shell rm -f $LIST </dev/null
+  [ $T_THERE = 1 ] && in_termux "usr/bin/$2" || adb shell rm -f $LIST </dev/null   # the other part names them when it goes
   [ $T_THERE = 1 ] || return 0
   font off || return 1
   got=$(termux <<EOF
@@ -368,11 +378,13 @@ start() {
       # The games menu up to 1.5.0 works only with the shared files of its own release: they are replaced together with it.
       if [ "$1" != games ] && [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" = old ]; then
         note "left as it is: the games menu on the phone is from an older release and needs it"
-        todo "Run install.sh of https://github.com/morgunovtech/ultimate-java-gaming-machine: it renews the games menu and the start screen"
+        todo "Run ./install.sh --games, then ./install.sh --tools: this renews the games menu and the start screen"
         return 0
       fi
       base_install && start_install "$1";;
-    remove) echo "== start screen: remove"; may_remove && start_remove && echo "rm -f $KEEP/start-qt $KEEP/start-games" | termux;;
+    remove) echo "== start screen: remove"
+      # shellcheck disable=SC2119
+      may_remove && start_remove && echo "rm -f $KEEP/start-qt $KEEP/start-games" | termux;;
     *) bad "start: install, remove";;
   esac
 }
@@ -386,8 +398,13 @@ termux_root() {
   else todo "Magisk → Superuser: allow Termux (if it is not in the list: open Termux, and tap Grant when Magisk asks)"; fi
 }
 
-# finish — what is left for the owner of the phone, and the result.
+# finish — what is left for the owner of the phone, and the result. The first of two parts leaves its lines in the
+# file QIN_LATER, and the last one says them all, each once.
 finish() {
+  if [ -n "${QIN_LATER:-}" ]; then
+    [ ${#TODO[@]} = 0 ] || printf '%s\n' "${TODO[@]}" >> "$QIN_LATER"
+    TODO=(); [ -n "${QIN_MORE:-}" ] || while IFS= read -r x; do TODO+=("$x"); done < <(awk '!seen[$0]++' "$QIN_LATER"; : > "$QIN_LATER")
+  fi
   if [ ${#TODO[@]} -gt 0 ]; then echo "== left for you, on the phone"; printf '  [ ]   %s\n' "${TODO[@]}"; fi
   echo "== result: $FAIL failed"
   [ "$FAIL" = 0 ]

@@ -27,11 +27,18 @@ own. Everything here is defensive or diagnostic and is meant to be pointed at
 - **No credential or key harvesting.** The backup script copies settings
   only; it never copies SSH keys, Syncthing keys, or app accounts.
 
+## Root on the phone
+
+- Only scripts of this repo use it: the start screen, the USB stick, the Wi-Fi router, the remotes, the digits held down
+  on the home screen, the games (`j2me-set.sh`, `j2me-saves.sh`, `j2me-mode.sh`). The games listen on no port and send nothing.
+- The installer turns off neither Google Play Protect nor Magisk's questions.
+- Root for Termux is root for everything you run in Termux.
+
 ## No secrets, no firmware in this repo
 
 The phone's firmware backup (partition dumps, `nvram`, `persist`, `otp`, …),
-flashing logs, device-unique identifiers (IMEI, MEID, SoC ID), app binaries,
-and the owner's acceptance-test screenshots are **not** part of this
+flashing logs, device-unique identifiers (IMEI, MEID, SoC ID), app binaries, games,
+saves, and the owner's acceptance-test screenshots are **not** part of this
 repository and must never be committed to it. CI runs a gitleaks secret scan
 on every push and pull request as a second line of defence.
 

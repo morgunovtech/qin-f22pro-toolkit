@@ -5,9 +5,9 @@
 
 ## Одной командой
 
-`./uninstall.sh` убирает `qt`, `qin-remote`, `qin-usb`, `qin-router`, приложение «Mac», стартовый экран и его скрипт из `/data/adb` и возвращает
+`./uninstall.sh` убирает [игры](#игры), затем `qt`, `qin-remote`, `qin-usb`, `qin-router`, приложение «Mac», стартовый экран и его скрипт из `/data/adb` и возвращает
 настройки Termux, поворот экрана и Private DNS, какими они были до первой установки.
-Если стоит и проект игр, стартовый экран остаётся ему. Остальные приложения и
+С `--tools` игры остаются, и стартовый экран с ними, если их ставили вместе с ним. Остальные приложения и
 пакеты Termux остаются; команда назовёт те, что поставил установщик.
 
 Если стартовый экран ставила версия 1.5.0 или старше, прежние настройки Termux
@@ -30,13 +30,14 @@
 | PCAPdroid | `com.emanuelef.remote_capture` |
 | AirGuard | `de.seemoo.at_tracking_detection` |
 | BLE Radar | `f.cking.software` |
+| J2ME Loader: **вместе с ним удалятся ваши игры и сохранения** | `ru.playsoftware.j2meloader` |
 
 IR Blaster (`org.nslabs.ir_blaster`) и Magisk могли стоять до этого — удаляйте, только если ставили сами.
 
 ## Пакеты Termux и меню `qt`
 
-- Поставлены: `openssh dnsutils jq traceroute zip unzip nmap`. Убрать в Termux:
-  `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap`.
+- Поставлены: `openssh dnsutils jq traceroute zip unzip nmap`, а для игр ещё `dialog`. Убрать в Termux:
+  `pkg uninstall openssh dnsutils jq traceroute zip unzip nmap dialog`.
 - `qt` лежит в `$PREFIX/bin/qt`. Убрать: `rm $PREFIX/bin/qt` и строку `qt — …`
   (и `export QT_LANG=…`, если добавляли) из `~/.bashrc`.
 - `sshd` этой настройкой не запускается и не включается.
@@ -116,8 +117,38 @@ adb shell "su -c 'rm -f /data/adb/service.d/qin-keys.sh /data/adb/qin-start/keys
 - Размер букв: двумя пальцами на терминале.
 - В Magisk → Superuser выключите Termux.
 
-Игры: `docs/ROLLBACK.ru.md` в
-[ultimate-java-gaming-machine](https://github.com/morgunovtech/ultimate-java-gaming-machine).
+## Игры
+
+`./uninstall.sh --games` убирает только игры и оставляет инструменты; без этого слова команда сначала делает то же самое:
+
+1. кладёт нынешние настройки игр и те, что были до них, в
+   `Documents/j2me-settings-<дата>.tar.gz`;
+2. возвращает каждой игре настройки, которые были до первого изменения, без наших
+   фильтров. Игра, которую впервые настроило меню, остаётся со своими настройками;
+3. убирает фильтры `shaders/qin*` и четыре профиля, если вы их не меняли;
+4. останавливает и убирает копирование сохранений. Готовые копии остаются в
+   `Documents/j2me-saves`;
+5. останавливает игровой режим, возвращает настройки, которые он менял, и снова включает
+   отчёты эмулятора;
+6. убирает меню, а также стартовый экран с его настройками Termux и поворота, если им
+   не пользуются инструменты.
+
+Без root команда убирает только профили. С root ей нужен `jq` в Termux, поэтому не удаляйте Termux раньше. J2ME Loader, игры и
+сохранения остаются. **Вместе с J2ME Loader удалятся ваши игры и сохранения.** `scripts/games.sh backup`
+копирует сохранения и настройки, но не игры: файлы `.jar` сберегите сами.
+
+Вручную:
+
+- `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm /data/adb/service.d/j2me-save?.sh; ls -d /data/adb/j2me-saves/kept-* /data/adb/j2me-saves/restore/old/*'"`:
+  копии сохранений. Если команда назвала папки, в них сохранения из прерванного восстановления: сначала перенесите их.
+  «No such file» значит, что таких нет. Потом `adb shell "su -c 'rm -r /data/adb/j2me-saves'"`.
+- `adb shell "su -c 'sh /data/adb/service.d/j2me-mode.sh off && rm -r /data/adb/service.d/j2me-mode.sh /data/adb/j2me-mode'"`:
+  игровой режим; сначала вернутся настройки.
+- `adb shell "su -c 'sh /data/adb/j2me-menu/scripts/j2me-set.sh undo && rm -r /data/adb/j2me-menu'"`: шаги 1–3, отчёты
+  эмулятора, а потом файлы самого меню. Если команда остановилась, ничего не удалено: сделайте, что она пишет, и повторите.
+- В Termux: `rm $PREFIX/bin/games ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
+- В `/sdcard/Android/data/ru.playsoftware.j2meloader/files/` файлов `shaders/qin*` уже нет;
+  оставшиеся `templates/Qin*` — те, что вы меняли.
 
 ## Настройки, которые меняли на сессию
 

@@ -3,8 +3,8 @@
 This repository ships **no app binaries**. Each app below is free/open-source
 (except the system Chrome, which is proprietary — link only, never bundled).
 `install.sh` downloads each from its source and refuses a file whose SHA-256 is not
-the one below ([config/apps.tsv](../config/apps.tsv) holds the same values and the exact
-addresses). By hand:
+the one below ([config/apps.tsv](../config/apps.tsv) and [config/apps-games.tsv](../config/apps-games.tsv) hold the
+same values and the exact addresses). By hand:
 
 ```sh
 shasum -a 256 the-file-you-downloaded.apk   # macOS / Linux
@@ -29,6 +29,7 @@ downloaded for this setup.
 | PCAPdroid | 2.0.5 | `com.emanuelef.remote_capture` | [github.com/emanuele-f/PCAPdroid](https://github.com/emanuele-f/PCAPdroid) | GPL-3.0 | `3568ed4b172269e23f0e22930ef49f15bb98816c1411cceddfae5765a1b383b7` |
 | AirGuard | 3.1.4 (vc 70) | `de.seemoo.at_tracking_detection` | [F-Droid](https://f-droid.org/packages/de.seemoo.at_tracking_detection/) · [github.com/seemoo-lab/AirGuard](https://github.com/seemoo-lab/AirGuard) | GPL-3.0 | `857369a0e4cb1c0f840a66fa5ff920af05a6d096c1fdb94272051e986fbe10ea` |
 | BLE Radar | 0.32.1-beta (vc 1708536381) | `f.cking.software` | [F-Droid](https://f-droid.org/packages/f.cking.software/) | GPL-3.0 | `6a5b554983b3a10394ff772b3b5d370ddadb869d7230b89393ce749239db288d` |
+| J2ME Loader (the games) | 1.9.1-open | `ru.playsoftware.j2meloader` | [github.com/nikita36078/J2ME-Loader](https://github.com/nikita36078/J2ME-Loader) | Apache-2.0 | `e6ee43371bf05fdca7bbe88ae0ffc3d0d9a2ebd4a0312fea2b85d10568fabbc9` |
 
 Termux must be the build from GitHub: the one from F-Droid cannot be set up from a
 computer. Google Play Protect may stop it as made for an older Android; whether to

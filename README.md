@@ -7,9 +7,9 @@ ACs, network/DNS/HTTP diagnostics from a one-key Termux menu, Wi-Fi and BLE
 scanning, GPS, OBD-II car diagnostics, QR scanning, Markdown notes, a USB
 stick that any computer can write to, and a Wi-Fi router.
 
-Java games for the same phone are a project of their own:
-[ultimate-java-gaming-machine](https://github.com/morgunovtech/ultimate-java-gaming-machine). Each works
-alone; with both, one start screen offers games and tools.
+It is also a console for **Java games of the 2000s**, with a menu that needs no computer:
+[Ultimate Java Gaming Machine](docs/GAMES.md). One command installs both parts, or only one of them;
+one start screen offers games and tools.
 
 **License:** [MIT](LICENSE) · 🔒 [Security & scope](SECURITY.md) · 🇷🇺 [По-русски](README.ru.md)
 
@@ -36,11 +36,12 @@ with the D-pad, launch with OK.
 ## What's in this repo
 
 ```
-install.sh          one command: apps, Termux with qt, the start screen
+install.sh          one command: apps, games, tools, the start screen; --games or --tools for one part
 uninstall.sh        takes it off again; the apps stay, except our Mac
 scripts/
-  qin.sh            install / check / back up from a Mac or Linux box (adb)
-  qin-host.sh       the part of the installer shared with the games project
+  qin.sh            the tools: install / check / back up from a Mac or Linux box (adb)
+  games.sh          the games: the same, and their settings and saves
+  qin-host.sh       what the two installers do the same way
   qin-start         the start screen: games, tools, Android or the command line
   qin-root.sh       root for the menus, asked for once per visit
   qin-screen.sh     keeps the screen upright while a menu is open
@@ -49,12 +50,15 @@ scripts/
   qin-remote        TVs, receivers, air conditioners and a Mac by the phone's own keys
   qin-usb           the screen of the USB stick; qin-usb.sh does the work, as root
   qin-router        the screen of the Wi-Fi router; qin-router.sh does the work, as root
+  j2me-*            on the phone: the games menu, settings of a game, copies of saves, the games mode
   qt                Qin quick tools — a Termux menu for arrows and OK (no root, every net call times out)
 config/
-  apps.tsv          what the installer downloads: version, address, SHA-256
+  apps.tsv          what the installer downloads: version, address, SHA-256; apps-games.tsv for the games
+  j2me-*            screen profiles, filters and the sizes of games that do not tell their own
   irblaster-macros.sample.json   the macro file format for the IR Blaster app
 docs/
   APPS.md           every app: source link, licence, SHA-256
+  GAMES.md          the games: how to play, settings, saves; J2ME.md is what was measured
   IR.md             where the IR code files come from (and how the "mute" macro is built)
   ROLLBACK.md       how to undo every change this setup makes
 ```
@@ -70,12 +74,14 @@ git clone https://github.com/morgunovtech/qin-f22pro-toolkit && qin-f22pro-toolk
 ```
 
 It checks that this is a Qin F22 Pro with Android 12 and stops if it is not. Then it
-downloads eleven apps, about 170 MB, each from its own source; a file whose SHA-256
-is not the one in [config/apps.tsv](config/apps.tsv) is refused. It installs them,
-puts `qt` and the start screen into Termux, checks the result and prints what is
+downloads twelve apps, about 180 MB, each from its own source; a file whose SHA-256
+is not the one in [config/apps.tsv](config/apps.tsv) or [config/apps-games.tsv](config/apps-games.tsv)
+is refused. It installs them, puts `qt`, the games menu and the start screen into Termux, checks the result and prints what is
 left for you to tap. An app you already have is left as it is. If something stops
 half-way, run it again.
 
+- `--tools` — only the tools, without the games and their emulator.
+- `--games` — only the games: the emulator, Termux, the games menu and the start screen.
 - `--no-start` — Termux opens with its command line, as before.
 - `--dns` — also turn on Private DNS that blocks ads and trackers
   (`dns.adguard-dns.com`). Off by default: AdGuard then answers the phone's name lookups.
@@ -105,7 +111,8 @@ Then, on Tailscale's site, choose *Disable key expiry* for the machine `qin`: ot
 - The speed is not above what your home line sends. The traffic is that of the phone, a little more than without it.
 
 `./uninstall.sh` removes the menus and puts back the settings that were there. Apps
-stay, because their data would go too; only our own *Mac*, which keeps none, is removed.
+stay, because their data would go too; only our own *Mac*, which keeps none, is removed. Games and saves stay. `--tools` or `--games`
+takes off one part and leaves the other.
 
 ### What one command cannot do
 
@@ -116,6 +123,7 @@ stay, because their data would go too; only our own *Mac*, which keeps none, is 
   Google Play Protect may stop Termux as an app made for an older Android. The
   installer turns neither off and waits for your choice.
 - **Your devices.** IR remotes, permissions of each app, accounts.
+- **Games.** None are here: you add your own `.jar` files ([docs/GAMES.md](docs/GAMES.md)).
 
 ### Without root
 
@@ -125,6 +133,7 @@ stay, because their data would go too; only our own *Mac*, which keeps none, is 
 | the start screen when you open Termux | keeping the screen upright in it: on its side the keys may not reach it |
 | IR remotes on the touch screen, in IR Blaster | IR remotes on the phone's own keys |
 | | `backup` of IR remotes and the home screen, the USB stick, the Wi-Fi router |
+| J2ME Loader and four screen profiles | the games menu, settings made for each game, copies of saves |
 
 Tested on one phone, which has root. The installer has not been run on a phone
 without it, nor on a second one.
@@ -150,11 +159,11 @@ without it, nor on a second one.
 | **BLE devices** | BLE Radar — nearby Bluetooth LE devices, signal, vendor. Your own devices only. |
 | **Car diagnostics (OBD-II)** | Wi-Fi OBD adapter → AndrOBD → *Network* → adapter's address/port → read DTCs and live data. Don't clear codes without reason. |
 | **GPS satellites** | GPSTest — visible satellites, accuracy, time to fix. Needs a view of the sky. |
-| **Java games** | [ultimate-java-gaming-machine](https://github.com/morgunovtech/ultimate-java-gaming-machine), a separate install. |
+| **Java games** | Start screen → *Games* → a game → OK. Settings, saves, the mode of a console: [docs/GAMES.md](docs/GAMES.md). The menu needs root. |
 
 ## The scripts
 
-`qin.sh` runs on the computer; it never flashes, resets, uninstalls others' apps or changes
+`qin.sh` runs on the computer (for the games it is `games.sh`: [docs/GAMES.md](docs/GAMES.md#from-the-computer)); it never flashes, resets, uninstalls others' apps or changes
 security settings, and copies no secrets.
 
 ```sh
@@ -170,7 +179,7 @@ scripts/qin.sh start install      # the start screen alone (start remove)
 The phone asks what it is for today. After a reboot (with root) Termux opens by
 itself, one key for each line:
 
-1. **Games** — if [the games project](https://github.com/morgunovtech/ultimate-java-gaming-machine) is installed.
+1. **Games**: the [games menu](docs/GAMES.md).
 2. **Tools**: `qt`.
 3. **Remote**: TVs, receivers and air conditioners by the phone's keys.
 4. **USB stick**: a disk for any computer.
@@ -288,6 +297,7 @@ apps, the home-screen layout the USB stick and the Wi-Fi router.
 
 - **No firmware images / partition dumps.** They are device-unique and contain
   IMEI, calibration, and keys. Keep your own backup private.
+- **No games.** You add your own `.jar` files.
 - **No app binaries (APKs).** Not ours to redistribute — download from source
   and verify (see [docs/APPS.md](docs/APPS.md)).
 - **No device identifiers, logs, or acceptance screenshots.** They identify a
@@ -299,7 +309,7 @@ apps, the home-screen layout the USB stick and the Wi-Fi router.
 
 Built on the work of the Termux, WiFiAnalyzer, Binary Eye, Markor, Syncthing,
 GPSTest, AndrOBD, PCAPdroid, AirGuard, BLE Radar, IR Blaster, Simple USB Terminal,
-Magisk, Flipper Zero, and Flipper-IRDB projects. See
+J2ME Loader, Magisk, Flipper Zero, and Flipper-IRDB projects. See
 [docs/APPS.md](docs/APPS.md) and [docs/IR.md](docs/IR.md) for links and licenses.
 
 ---
