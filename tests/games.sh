@@ -93,6 +93,12 @@ is "wait: gone at the first look, the owner is on the home screen" "$(left '- 20
 is "wait: gone at the first look, Termux is on the screen" "$(left '- 0' '- 0')" "menu 0"
 is "wait: one game started another" "$(left '0 200' '- 0' '0 200' '- 0' '- 0')" "menu 0"
 
+# --- a crash is told once: when its report has been put away
+mkdir -p "$W/data/app_ACRA-approved"; echo why > "$W/data/app_ACRA-approved/1.stacktrace"; echo > "$W/file"; export J2ME_DATA=$W/data
+is "wait: a report that cannot be put away waits" "$(J2ME_STATE=$W/file/state left '0 200' '- 0' '- 0' 2>/dev/null) $(ls "$W/data/app_ACRA-approved")" "menu 0 1.stacktrace"
+is "wait: put away: it was an error, and the next look is clean" "$(J2ME_STATE=$W/st left '0 200' '- 0' '- 0') $(cat "$W/st/last-error") $(J2ME_STATE=$W/st left '0 200' '- 0' '- 0')" "crash 0 why menu 0"
+unset J2ME_DATA
+
 # --- the emulator's reports. `pm` keeps what is off, one line for each part
 R=$T/reports; mkdir -p "$R/bin"; : > "$R/off"
 cat > "$R/bin/pm" <<'C'
@@ -139,6 +145,8 @@ C
 # shellcheck disable=SC2016
 printf '#!/bin/sh\necho "dialog $*" >> "$N/log"\n' > "$N/bin/dialog"
 printf '#!/bin/sh\n' > "$N/bin/clear"; chmod +x "$N/bin/"*
+# shellcheck disable=SC2016
+is "menu: control characters of a name do not reach the terminal" "$(printf '\n' | bash -c 'eval "$(sed -n "/^pick()/,/^}/p" scripts/j2me-menu)"; exec 9>"$N/drawn"; pick Games "" a "$1"' _ $'\033]0;x\aНочь' 2>/dev/null; grep -c ' \]0;xНочь ' "$N/drawn")" a1
 # menu LEFT KEYS — the end of the menu and how many times it showed the list
 DOWN=$'\033[B'
 menu() { echo "$1" > "$N/left"; printf '%s' "$2" > "$N/keys"; rm -rf "${N:?}/home"; mkdir -p "$N/home/.config/j2me-menu"; [ -z "${WAS:-}" ] || printf '%b' "$WAS" > "$N/home/.config/j2me-menu/last"; : > "$N/log"; HOME=$N/home PATH=$N/bin:$PATH QIN_START=1 QIN_ROOT='' J2ME_SET=set bash "$N/j2me-menu" < "$N/keys" > /dev/null; echo "$? $(grep -c '^set list' "$N/log")"; }
@@ -208,6 +216,8 @@ cat > "$G/bin/sleep" <<'C'
 cat "$G/set/screen_brightness_mode" >> "$G/bright"
 read -r g t < "$G/plan" || g=end
 sed 1d "$G/plan" > "$G/plan.new"; mv "$G/plan.new" "$G/plan"
+# "hold" and "free" are a game on the screen, while another menu takes the lock and gives it back.
+case $g in hold) ln -s "$LIVE" "$G/state/busy"; g=0; t=200;; free) rm "$G/state/busy"; g=0; t=200;; esac
 [ "$g" != end ] || { rm -rf "$G/proc/33"; exit 0; }
 put() { rm -rf "$G/proc/$1"; [ "$2" = - ] || { mkdir "$G/proc/$1"; echo "$2" > "$G/proc/$1/oom_score_adj"; }; }
 put 11 "$g"; put 22 "$t"
@@ -250,6 +260,20 @@ mkdir -p "$G/proc/77"; echo j2me-mode.sh > "$G/proc/77/cmdline"; echo "77 33" > 
 printf '#!/bin/sh\necho "$*" >> "$G/started"\n' > "$G/bin/setsid"; chmod +x "$G/bin/setsid"; : > "$G/started"
 mode watch 33; mode watch 34; i=0; until grep -q "follow 34" "$G/started" || [ $i -ge 100 ]; do i=$((i+1)); /bin/sleep 0.05; done; is "mode: one watcher for a menu, another menu gets its own" "$(sed 's/.* follow/follow/' "$G/started")" "follow 34"
 rm -r "$G/proc/77" "$G/state/watcher"
+
+# --- games mode: one at a time. The lock is a link that names its owner; here it is held by a program that lives.
+/bin/sleep 60 & export LIVE=$!
+held() { phone; mkdir -p "$G/state"; ln -s "$1" "$G/state/busy"; }
+kept() { echo 'system screen_off_timeout 60000 1800000' > "$G/state/was"; echo 1800000 > "$G/set/screen_off_timeout"; }
+held $LIVE; kept; J2ME_MODE_TRIES=3 mode off 2>/dev/null; is "mode: somebody else is at it: nothing is done, his lock stays" "$? $(cat "$G/set/screen_off_timeout") $(readlink "$G/state/busy")" "1 1800000 $LIVE"
+held 99999999; kept; mode off; is "mode: the lock of a killed one is taken away" "$? $(cat "$G/set/screen_off_timeout") $(ls "$G/state")" "0 60000 "
+held $LIVE; kept; mkdir -p "$G/proc/$LIVE"; echo another > "$G/proc/$LIVE/cmdline"; mode off; is "mode: its number belongs to another program by now" "$? $(ls "$G/state")" "0 "; rm -r "${G:?}/proc/$LIVE"
+phone; J2ME_MODE_TRIES=1 follow '- 0' hold '0 200' free '0 200' 2>/dev/null
+is "mode: a change that had to wait is made later" "$(grep -v '^screen' "$G/seen" | tr '\n' ,)$(now)$(ls "$G/state")" "0 60000 $PY 0 ,0 60000 $PY 0 ,0 60000 $PY 0 ,0 1800000 $T9 0 ,0 1800000 $T9 0 ,$AS_BEFORE"
+held $LIVE; kept; echo "77 33" > "$G/state/watcher"; mode off 33 & i=$!; /bin/sleep 0.3; echo "88 34" > "$G/state/watcher"; rm "$G/state/busy"; wait $i
+is "mode: another menu came while this one was closing: it keeps its watcher and settings" "$? $(cat "$G/state/watcher") $(cat "$G/set/screen_off_timeout")" "0 88 34 1800000"
+held $LIVE; echo end > "$G/plan"; mode follow 34 & i=$!; /bin/sleep 0.3; r=$(ls "$G/state"); rm "$G/state/busy"; wait $i; is "mode: a watcher signs in under the lock" "$r $(ls "$G/state")" "busy "
+kill $LIVE; wait $LIVE 2>/dev/null
 
 phone; : > "$G/bright"; follow '- 0' '900 200' '0 200'
 is "mode: brightness is not automatic, then it is again" "$(sort -u "$G/bright" | tr '\n' ' ')$(cat "$G/set/screen_brightness_mode")" "0 1 1"

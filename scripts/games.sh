@@ -89,7 +89,8 @@ menu() {
   echo "== games menu"
   send_set && ok "settings script" || return 1
   # A watcher of the older file, if a menu is open now, gives everything back before the file is replaced.
-  echo "[ ! -f $MODE ] || sh $MODE off </dev/null" | root >/dev/null
+  [ "$(echo "{ [ ! -f $MODE ] || sh $MODE off </dev/null; } >/dev/null 2>&1 && echo off" | root | tail -1)" = off ] ||
+    note "a setting of the phone that the games mode had changed is not back yet: it is given back when the games menu closes, or after a restart"
   to_boot scripts/j2me-mode.sh && ok "games mode: no pop-ups over a game, no T9 in the list" || { bad "games mode: $got"; return 1; }
   [ "$(echo 'sh /data/adb/j2me-menu/scripts/j2me-set.sh reports off </dev/null && echo off' | root | tail -1)" = off ] && ok "after an error the emulator asks nothing and sends nothing" || note "the emulator's window about errors stays as it was"
   put scripts/j2me-menu games || return 1

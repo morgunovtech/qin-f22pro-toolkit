@@ -143,6 +143,12 @@ is "an older copy does not take off what a newer one set up" "$(grep -c 'MISS.*n
 for c in 'ROOTED=0; may_remove games' 'ROOTED=1; may_remove games' 'ROOTED=0; may_remove qin-none'; do
   : > "$W/u/usr/bin/games"; base "$c"' && echo goes || echo stays'; tail -1 "$W/out"
 done > "$W/lost"; rm "$W/u/usr/bin/games"; is "uninstall: what root put there is not taken off half-way without it" "$(tr '\n' ' ' < "$W/lost")" "stays goes goes "
+# The games mode is replaced; an older one could not give a setting back
+# shellcheck disable=SC2016
+printf '#!/bin/sh\nexit "$(cat "$W/off")"\n' > "$W/mode"
+older() { echo "$1" > "$W/off"; W=$W bash -c 'MODE=$W/mode; note() { echo "note $*"; }; bad() { echo "bad $*"; }; ok() { echo "ok $*"; }; send_set() { :; }; root() { sh 2>&1; }; to_boot() { :; }; put() { return 1; }
+  eval "$(sed -n "/^menu()/,/^}/p" scripts/games.sh)"; menu' | grep -c 'not back yet\|ok games mode'; }
+is "games mode: replaced; a setting that is not back is named" "$(older 0) $(older 1)" "1 2"
 # One part goes, the other stays without the start screen: `start remove` has taken both marks off.
 # shellcheck disable=SC2016
 gone() { : > "$W/adb"; base 'adb() { echo "$*" >> "$W/adb"; }; '"$1"; echo "$([ -e "$W/u/usr/bin/qin-root.sh" ] && echo shared) $(grep -c 'rm -f /data/local/tmp/qin-added' "$W/adb")"; }
