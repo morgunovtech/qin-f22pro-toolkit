@@ -102,6 +102,25 @@ is "reports off: the window goes last, or a report is sent unasked" "$(reports o
 is "reports on: the window comes first" "$(reports on 1)" "0 0 enable CrashReportDialog"
 is "reports off: a part that does not go off brings all back" "$(FAILS='disable CrashReportDialog' reports off 1)" "1 0 disable JobSenderService"
 
+J2ME_FILES=$T/closed/Android/data/x/files J2ME_SYS=$R/bin; reports off 1 > /dev/null; sh scripts/j2me-set.sh undo > /dev/null 2>&1
+is "undo that stopped: the emulator still sends nothing" "$(wc -l < "$R/off" | tr -d ' ')" 3
+J2ME_FILES=$T/open/Android/data/x/files; mkdir -p "$J2ME_FILES"; sh scripts/j2me-set.sh undo > /dev/null 2>&1
+is "undo that is done: the emulator is as before" "$(wc -l < "$R/off" | tr -d ' ')" 0
+J2ME_FILES=$T/sd/Android/data/ru.playsoftware.j2meloader/files J2ME_SYS=$T/bin
+
+# --- a dry run from the computer: `root` is a shell here, /data/adb a folder
+cat > "$T/dry.sh" <<'C'
+TMP=$T/dry.tmp; rm -rf "$TMP"; mkdir -p "$TMP" "$T/adb"; FAIL=0; bad() { echo "MISS $*"; FAIL=1; }; menu_is_new() { :; }
+adb() { cp "$2" "$T/set.tar"; }
+root() { sed "s#/data/adb#$T/adb#g; s#/data/local/tmp/j2me-set.tar#$T/set.tar#g; s#chown -R 0:0 .#:#" | sh 2>&1; }
+eval "$(sed -n '/^SET_FILES=/p; /^sums()/p; /^send_set()/,/^}/p; /^set_games()/,/^}/p' scripts/games.sh)"
+set_games "$@"; exit $FAIL
+C
+export T; dry() { bash "$T/dry.sh" "$@" > "$T/dry.out" 2>&1; }
+mkdir -p "$T/adb/j2me-menu/config"; echo mine > "$T/adb/j2me-menu/config/j2me-games.tsv"
+dry --neo; is "set without --apply: the menu keeps its files, nothing is left behind" "$(cat "$T/adb/j2me-menu/config/j2me-games.tsv") $(ls "$T/adb") $(grep -c '  would ' "$T/dry.out")" "mine j2me-menu 2"
+dry --neo --apply; is "set --apply: the menu gets the files of this release" "$(cmp config/j2me-games.tsv "$T/adb/j2me-menu/config/j2me-games.tsv" && echo same) $(ls "$T/adb")" "same j2me-menu"
+
 # --- the menu stays under the game. `dialog` answers from a list, the root part is a stand-in
 export N=$T/menu; mkdir -p "$N/bin" "$N/home"; : > "$N/modes"; cp scripts/j2me-menu "$N/"
 cat > "$N/qin-root.sh" <<'C'

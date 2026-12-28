@@ -24,6 +24,10 @@ SHA256SUMS
 # --- Games: never here, each owner adds their own ---
 *.jar
 *.jad
+# Copies of saves and of settings, as the phone names them in Documents
+j2me-saves/
+saves-*.tar.gz
+j2me-settings-*.tar.gz
 
 # --- App binaries: never redistributed; see docs/APPS.md for sources + hashes ---
 *.apk

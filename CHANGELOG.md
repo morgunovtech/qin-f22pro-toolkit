@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 - Taking off the games after `start remove` broke the remote, the USB stick and the Wi-Fi router: files they read went too.
+- `scripts/games.sh set` without `--apply` changed nothing in the games, but replaced the files the menu reads. Now it leaves them alone.
+- Taking off the games that stopped half-way let the emulator ask about sending reports again, though the menu stayed.
 - Taking off one part made the other forget which apps and packages the installer had added.
 - `scripts/qin.sh home` run again and failed, for instance with a misspelt name of the computer, left the hotspot without internet:
   Tailscale forgot the computer at home that worked. Now it keeps it.

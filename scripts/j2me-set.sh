@@ -352,7 +352,6 @@ undo_games() {
 # undo — for uninstalling. Today's settings, and those that were replaced, go into an archive in Documents first.
 undo() {
   APPLY=1; MODE=classic
-  reports on || echo "  note  the emulator's window about errors stays off: it comes back when J2ME Loader is installed again"
   # Until the first unlock after a reboot the storage is closed: that is not "no settings".
   [ -d "${F%/data/*}" ] || die "the phone's storage is closed: unlock the phone and run this again"
   if [ -d "$F/configs" ]; then undo_games; else echo "  no settings of games to put back"; fi
@@ -363,7 +362,9 @@ undo() {
     ! cmp -s "$t/config.json" "$p/config.json" || { rm -f "$p/config.json"; rmdir "$p" 2>/dev/null; ok "profile ${t##*/} is gone"; }
   done
   rm -rf "$STATE/modes"
-  [ "$FAIL" = 0 ]
+  [ "$FAIL" = 0 ] || return 1
+  # Last: after an undo that stopped, the menu is still there, and the emulator still sends nothing.
+  reports on || echo "  note  the emulator's window about errors stays off: it comes back when J2ME Loader is installed again"
 }
 
 cmd=${1:-}; [ $# = 0 ] || shift

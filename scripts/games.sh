@@ -42,20 +42,21 @@ MODE=/data/adb/service.d/j2me-mode.sh
 SET_FILES="scripts/j2me-set.sh config/j2me-games.tsv config/j2me-templates config/j2me-shaders"
 sums() { find scripts/j2me-set.sh config -type f -exec "$@" {} + | LC_ALL=C sort | "$@" | cut -d' ' -f1; }
 
-# send_set — puts them on the phone, into /data/adb/j2me-menu; the old ones are replaced only when the new are whole.
-# What the menu keeps there (state: previous settings, sizes found) stays.
+# send_set [DIR] — puts them on the phone, into /data/adb/j2me-menu; the old ones are replaced only when the new are whole.
+# What the menu keeps there (state: previous settings, sizes found) stays. A dry run has a DIR of its own: the menu keeps its files.
 send_set() {
+  dir=${1:-/data/adb/j2me-menu}
   mkdir "$TMP/set" || return 1
   # shellcheck disable=SC2086
   tar -cf - $SET_FILES | tar -xf - -C "$TMP/set"
   if command -v sha256sum >/dev/null; then want=$(cd "$TMP/set" && sums sha256sum); else want=$(cd "$TMP/set" && sums shasum -a 256); fi
   (cd "$TMP/set" && COPYFILE_DISABLE=1 tar -cf "$TMP/set.tar" scripts config) && adb push "$TMP/set.tar" /data/local/tmp/j2me-set.tar >/dev/null 2>&1 </dev/null
   got=$(root <<EOF
-umask 077; rm -rf /data/adb/j2me-menu.new; mkdir -p /data/adb/j2me-menu /data/adb/j2me-menu.new && cd /data/adb/j2me-menu.new && tar -xf /data/local/tmp/j2me-set.tar && chown -R 0:0 . && chmod 700 scripts/j2me-set.sh
+umask 077; rm -rf $dir.new; mkdir -p $dir $dir.new && cd $dir.new && tar -xf /data/local/tmp/j2me-set.tar && chown -R 0:0 . && chmod 700 scripts/j2me-set.sh
 rm -f /data/local/tmp/j2me-set.tar
 export LC_ALL=C; $(declare -f sums)
 [ "\$(sums sha256sum)" = $want ] || { echo "the files did not arrive whole"; exit 1; }
-rm -rf /data/adb/j2me-menu/scripts /data/adb/j2me-menu/config; mv scripts config /data/adb/j2me-menu/ && rmdir /data/adb/j2me-menu.new && echo moved
+rm -rf $dir/scripts $dir/config; mv scripts config $dir/ && rmdir $dir.new && echo moved
 EOF
 )
   [ "$(printf '%s\n' "$got" | tail -1)" = moved ] || { bad "settings script: $got"; return 1; }
@@ -64,21 +65,24 @@ EOF
 # menu_is_new — up to 1.5.0 the menu asked the settings script to hold the screen upright; the new one does not.
 menu_is_new() { [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" != old ] || { bad "the menu on the phone is from an older release: run ./install.sh first"; return 1; }; }
 
-# set_games — from the computer, for all games. The same files as in the menu, so they are brought up to date first.
+# set_games — from the computer, for all games. With --apply the menu gets the same files first.
 set_games() {
   args=''; for a in "$@"; do case $a in --neo|--classic|--apply) args="$args $a";; *) echo "set: --neo, --classic, --apply; not '$a'"; exit 1;; esac; done
-  case $args in *--apply*) echo "== settings of the games (APPLY)";; *) echo "== settings of the games (dry-run; add --apply)";; esac
+  case $args in
+    *--apply*) at=/data/adb/j2me-menu; after=:; echo "== settings of the games (APPLY)";;
+    *) at=/data/adb/j2me-menu.try; after="rm -rf $at"; echo "== settings of the games (dry-run; add --apply)";;
+  esac
   menu_is_new || return
-  send_set || return
+  send_set $at || return
   # "end CODE" proves the phone answered to the last: a lost connection must not look like success.
-  echo "sh /data/adb/j2me-menu/scripts/j2me-set.sh set$args </dev/null; echo end \$?" | root > "$TMP/out"
+  echo "J2ME_STATE=/data/adb/j2me-menu/state sh $at/scripts/j2me-set.sh set$args </dev/null; r=\$?; $after; echo end \$r" | root > "$TMP/out"
   sed '/^end [0-9]*$/d' "$TMP/out"
   case $(grep '^end [0-9]*$' "$TMP/out" | tail -1) in
     "end 0") ;;
     "end "*) n=$(grep -c '^  MISS' "$TMP/out"); [ "$n" -gt 0 ] || n=1; FAIL=$((FAIL+n));;
     *) bad "the phone stopped answering";;
   esac
-  echo "  previous settings: on the phone, /data/adb/j2me-menu/state/previous"
+  [ "$after" != : ] || echo "  previous settings: on the phone, /data/adb/j2me-menu/state/previous"
 }
 
 menu() {
@@ -188,7 +192,7 @@ uninstall() {
     send_set || { finish; return; }
     got=$(root <<'EOF'
 sh /data/adb/j2me-menu/scripts/j2me-set.sh undo </dev/null || { echo failed; exit 1; }
-rm -rf /data/adb/j2me-menu; [ -e /data/adb/j2me-menu ] || echo gone
+rm -rf /data/adb/j2me-menu /data/adb/j2me-menu.try; [ -e /data/adb/j2me-menu ] || echo gone
 EOF
 )
     printf '%s\n' "$got" | grep -v '^gone$'
@@ -254,5 +258,5 @@ case "${1:-}" in
   bench) preflight; bench "${2:-}"; [ "$FAIL" = 0 ];;
   saves) preflight; saves "${2:-}" "${3:-}" "${4:-}"; [ "$FAIL" = 0 ];;
   start) preflight; find_root; [ "${2:-}" = install ] && ! menu_is_new || start games "${2:-}"; finish;;
-  *) sed -n '2,14p' scripts/games.sh; exit 1;;
+  *) sed -n '2,13p' scripts/games.sh; exit 1;;
 esac
