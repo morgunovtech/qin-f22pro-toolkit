@@ -16,6 +16,7 @@ SYS=${J2ME_SYS:-/system/bin}
 PROC=${J2ME_PROC:-/proc}
 STATE=${J2ME_MODE_STATE:-/data/adb/j2me-mode}   # was: settings found before; watcher: who follows which menu
 SCREEN=${QIN_SCREEN:-/data/adb/qin-start/qin-screen.sh}
+TRIES=${J2ME_MODE_TRIES:-100}   # for the lock, a tenth of a second each
 P=ru.playsoftware.j2meloader
 T9=io.github.sspanak.tt9/.ime.TraditionalT9
 PLAIN=com.duoqin.pinyin/.PinyinIME   # the phone's own keyboard
@@ -77,10 +78,17 @@ elsewhere() { back; turned=1; screen as-was; }
 screen() { [ ! -f "$SCREEN" ] || sh "$SCREEN" "$1" </dev/null >/dev/null 2>&1; }
 
 # locked WORK... — one at a time: a watcher in the middle of its changes and a menu that gives everything back would undo
-# each other. A lock left by a killed one is passed over after ten seconds.
+# each other. The lock goes with the program that holds it, also when that one is killed. Somebody who works for longer
+# than ten seconds is not disturbed: the WORK is not done then, `held` is empty.
+# Not the name "lock": up to 3.0.0 that was a folder, and one may have stayed.
+# Android's sh keeps its own 9 from the commands it runs, so flock gets a copy; the lock is the same.
 locked() {
-  i=0; until mkdir "$STATE/lock" 2>/dev/null; do i=$((i+1)); [ $i -lt 100 ] || break; sleep 0.1; done
-  "$@"; rc=$?; rmdir "$STATE/lock" 2>/dev/null; return $rc
+  held=''; i=0; exec 9> "$STATE/busy"
+  until "$SYS/flock" -n 8 8>&9 2>/dev/null; do
+    i=$((i+1)); [ $i -lt "$TRIES" ] || { exec 9>&-; echo "busy: another menu is changing the settings" >&2; return 1; }
+    sleep 0.1
+  done
+  held=1; "$@"; rc=$?; exec 9>&-; return $rc
 }
 # step MENU WORK — for a watcher: only while it is still the one that follows that menu.
 step() { ! mine "$1" || "$2"; }
@@ -103,13 +111,23 @@ follow() {
     elif find term com.termux; [ -n "$term" ] && shown "$term"; then next=in_list; away=0
     # Between the list and the game nobody is on the screen for a moment.
     else away=$((away+1)); [ $away -lt 3 ] || next=elsewhere; fi
-    [ "${next:-}" = "$now" ] || { now=$next; locked step "$1" "$now"; }
+    # Not done because somebody else was at it: once more in a second. A setting the phone refused waits for the next menu.
+    [ "${next:-}" = "$now" ] || { locked step "$1" "$next"; [ -z "$held" ] || now=$next; }
     sleep 1
   done
   # Another watcher, or `off`, may have taken over; then the settings are its business.
-  locked step "$1" gone
+  while mine "$1"; do locked step "$1" gone; [ -z "$held" ] || break; done
 }
 gone() { rm -f "$STATE/watcher"; back; }
+# These three run under the lock: who follows which menu is read and changed in one piece with the settings.
+# A menu that has closed while its watcher waited gets none: it would push out the one of a menu that is open.
+take() { [ -e "$PROC/$1" ] || return 1; ! alive || [ "$m" != "$1" ] || return 1; echo "$$ $1" > "$STATE/watcher"; }
+# Nobody follows a menu, but a setting is still on record: whichever menu closes gives it back.
+let_go() {
+  if [ -n "$1" ] && alive && [ "$m" != "$1" ]; then return 0; fi
+  gone; [ ! -e "$STATE/was" ]
+}
+after_boot() { alive || gone; }
 # alive — somebody follows a menu; its number is in m.
 alive() { w=''; m=''; { read -r w m < "$STATE/watcher"; } 2>/dev/null; [ -n "$w" ] && grep -q j2me-mode "$PROC/$w/cmdline" 2>/dev/null; }
 
@@ -118,16 +136,14 @@ case ${1:-} in
   '')
     until [ "$("$SYS/getprop" sys.boot_completed)" = 1 ]; do sleep 2; done
     # A watcher that is alive was started after the boot, by a menu that is open.
-    ! alive || exit 0
-    locked gone;;
+    locked after_boot;;
   watch) case ${2:-} in ''|*[!0-9]*) exit 1;; esac
     # The menu asks before every list and game: another menu may have taken the watcher over, and closed.
     ! alive || [ "$m" != "$2" ] || exit 0
     # Off the menu's root shell: it has to outlive a menu that is killed.
     setsid sh "$0" follow "$2" </dev/null >/dev/null 2>&1 &;;
-  follow) echo "$$ $2" > "$STATE/watcher"; follow "$2";;
-  off)
-    if [ -n "${2:-}" ]; then { read -r _ m < "$STATE/watcher"; } 2>/dev/null; [ "${m:-}" = "$2" ] || exit 0; fi
-    rm -f "$STATE/watcher"; locked back; [ ! -e "$STATE/was" ];;
+  # As long as the menu is open, somebody who is slow only delays its watcher.
+  follow) until locked take "$2"; do [ -z "$held" ] && [ -e "$PROC/$2" ] || exit 0; done; follow "$2";;
+  off) locked let_go "${2:-}";;
   *) echo "watch PID | off [PID]" >&2; exit 1;;
 esac

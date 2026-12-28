@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [3.0.1] — 2026-12-28
+
+### Fixed
+- Two games menus, the first closing while the second opens: the phone's settings no longer come back under the second, and one that waits for the other in vain leaves its work alone instead of doing it in the middle of somebody else's.
+- Control characters in the name of a game do not reach the terminal, on the phone and on the computer.
+- A game is said to have ended with an error only when its report has been put away, so one report is not told twice.
+- `./install.sh` says so if a setting changed for a game has not come back before the games mode is replaced. It comes back later by itself.
+
 ## [3.0.0] — 2026-12-28
 
 ### Changed

@@ -82,7 +82,10 @@ pick() {
   local title=$1 want=$2 tags=() texts=() at=0 top=0 rows=0 cols=0 size='' now k rest i n out t m left=${QIN_START_WAIT:-300}
   shift 2
   trap "size=''" WINCH
-  while [ $# -gt 0 ]; do [ "$1" != "$want" ] || at=${#tags[@]}; tags+=("$1"); texts+=("$2"); shift 2; done
+  while [ $# -gt 0 ]; do [ "$1" != "$want" ] || at=${#tags[@]}; tags+=("$1")
+    # A name comes from a file somebody else has made: its control characters must not reach the terminal.
+    texts+=("${2//[[:cntrl:]]/}"); shift 2
+  done
   n=${#tags[@]}
   while :; do
     # Asked again only when the screen has turned: a program started for every key is felt.

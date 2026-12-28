@@ -138,7 +138,7 @@ games() { (cd "$F/converted" 2>/dev/null && ls -d -- */res.jar 2>/dev/null) | se
 names() {
   DIR="$F/converted" awk '{
     f=ENVIRON["DIR"] "/" $0 "/converted.dex.conf"; t=""
-    while (t == "" && (getline l < f) > 0) if (sub(/^MIDlet-Name *: */, "", l)) {gsub(/[\r\t]/, "", l); sub(/ *$/, "", l); t=l; if (t == "") break}
+    while (t == "" && (getline l < f) > 0) if (sub(/^MIDlet-Name *: */, "", l)) {gsub(/[[:cntrl:]]/, "", l); sub(/ *$/, "", l); t=l; if (t == "") break}
     close(f); print $0 "\t" (t == "" ? $0 : t)}'
 }
 title() { printf '%s\n' "$1" | names | cut -f2; }
@@ -254,7 +254,7 @@ crashed() {
   c=1
   for r in "$DATA"/app_ACRA-*approved/*.stacktrace; do
     [ -f "$r" ] || continue
-    mkdir -p "$STATE" && mv "$r" "$STATE/last-error"; c=0
+    mkdir -p "$STATE" && mv "$r" "$STATE/last-error" && c=0
   done
   return $c
 }
