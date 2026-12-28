@@ -325,6 +325,8 @@ login() {
   [ -n "$(below)" ] || { echo "the phone has no internet now"; return 1; }
   fence; room_on && gate || return 1
   i=0; until [ -S "$H/s" ] || [ $i = 50 ]; do i=$((i+1)); sleep 0.2; done
+  # `up --reset` forgets the computer at home. When no new one is found, the one that worked is put back: the router goes on asking it.
+  trap '[ ! -s "$H/at" ] || ts set --exit-node="$(cat "$H/at")" >/dev/null 2>&1; room_off; unfence; fwd_back "$f"; rm -f "$VIA" "$SRC"' EXIT
   # shellcheck disable=SC2086
   ts up --reset --hostname=qin --netfilter-mode=off --accept-dns=false --timeout=600s $QIN_TS_UP 2>&1 || return 1
   i=0; z=''

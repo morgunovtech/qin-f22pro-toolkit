@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- `scripts/qin.sh home` run again and failed, for instance with a misspelt name of the computer, left the hotspot without internet:
+  Tailscale forgot the computer at home that worked. Now it keeps it.
+
 ## [2.9.0] — 2026-12-28
 
 ### Added
