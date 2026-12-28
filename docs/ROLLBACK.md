@@ -138,16 +138,16 @@ copies saves and settings, not the games: keep your `.jar` files yourself.
 
 By hand:
 
-- `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`
-- `adb shell "su -c 'sh /data/adb/service.d/j2me-mode.sh off; rm -r /data/adb/service.d/j2me-mode.sh /data/adb/j2me-mode'"`:
+- `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm /data/adb/service.d/j2me-save?.sh; ls -d /data/adb/j2me-saves/kept-* /data/adb/j2me-saves/restore/old/*'"`:
+  the copies of saves. Folders it names hold saved games of an unfinished restore: move those out first. "No such file"
+  means there are none. Then `adb shell "su -c 'rm -r /data/adb/j2me-saves'"`.
+- `adb shell "su -c 'sh /data/adb/service.d/j2me-mode.sh off && rm -r /data/adb/service.d/j2me-mode.sh /data/adb/j2me-mode'"`:
   the games mode; its settings come back first.
-- `adb shell "su -c 'sh /data/adb/j2me-menu/scripts/j2me-set.sh reports on'"`: the emulator's
-  window about errors and its reports. Before the next step, which removes that script.
-- `adb shell "su -c 'rm -r /data/adb/j2me-menu'"`: this also deletes the settings the
-  menu had replaced (`state/previous`).
+- `adb shell "su -c 'sh /data/adb/j2me-menu/scripts/j2me-set.sh undo && rm -r /data/adb/j2me-menu'"`: steps 1–3, the
+  emulator's reports, and then the menu's own files. If it stops, nothing is deleted: do what it says and run it again.
 - In Termux: `rm $PREFIX/bin/games ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
-- In `/sdcard/Android/data/ru.playsoftware.j2meloader/files/` remove `shaders/qin*` and
-  `templates/Qin*`.
+- In `/sdcard/Android/data/ru.playsoftware.j2meloader/files/` `shaders/qin*` are gone by now;
+  `templates/Qin*` that are left are those you changed.
 
 ## Settings touched during setup
 

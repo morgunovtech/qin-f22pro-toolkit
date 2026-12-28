@@ -139,16 +139,16 @@ adb shell "su -c 'rm -f /data/adb/service.d/qin-keys.sh /data/adb/qin-start/keys
 
 Вручную:
 
-- `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm -r /data/adb/service.d/j2me-save?.sh /data/adb/j2me-save?'"`
-- `adb shell "su -c 'sh /data/adb/service.d/j2me-mode.sh off; rm -r /data/adb/service.d/j2me-mode.sh /data/adb/j2me-mode'"`:
+- `adb shell "su -c 'pkill -f service.d/j2me-save[s].sh; rm /data/adb/service.d/j2me-save?.sh; ls -d /data/adb/j2me-saves/kept-* /data/adb/j2me-saves/restore/old/*'"`:
+  копии сохранений. Если команда назвала папки, в них сохранения из прерванного восстановления: сначала перенесите их.
+  «No such file» значит, что таких нет. Потом `adb shell "su -c 'rm -r /data/adb/j2me-saves'"`.
+- `adb shell "su -c 'sh /data/adb/service.d/j2me-mode.sh off && rm -r /data/adb/service.d/j2me-mode.sh /data/adb/j2me-mode'"`:
   игровой режим; сначала вернутся настройки.
-- `adb shell "su -c 'sh /data/adb/j2me-menu/scripts/j2me-set.sh reports on'"`: окно эмулятора
-  об ошибке и его отчёты. До следующего шага: он удаляет этот скрипт.
-- `adb shell "su -c 'rm -r /data/adb/j2me-menu'"`: вместе с этим удалятся и настройки,
-  которые меню заменило (`state/previous`).
+- `adb shell "su -c 'sh /data/adb/j2me-menu/scripts/j2me-set.sh undo && rm -r /data/adb/j2me-menu'"`: шаги 1–3, отчёты
+  эмулятора, а потом файлы самого меню. Если команда остановилась, ничего не удалено: сделайте, что она пишет, и повторите.
 - В Termux: `rm $PREFIX/bin/games ~/.shortcuts/Игры; rm -r ~/.config/j2me-menu`.
-- В `/sdcard/Android/data/ru.playsoftware.j2meloader/files/` удалите `shaders/qin*` и
-  `templates/Qin*`.
+- В `/sdcard/Android/data/ru.playsoftware.j2meloader/files/` файлов `shaders/qin*` уже нет;
+  оставшиеся `templates/Qin*` — те, что вы меняли.
 
 ## Настройки, которые меняли на сессию
 

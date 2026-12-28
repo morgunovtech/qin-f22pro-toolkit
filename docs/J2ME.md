@@ -196,7 +196,9 @@ What to know about builds and keys:
 ## Your own values for a game
 
 `config/j2me-games.tsv`: the game's name as in its `MIDlet-Name`, the size, and
-any other settings from its `config.json`, separated by tabs:
+other settings from its `config.json`, separated by tabs. A setting is taken only when its value is `true`, `false`
+or a whole number from 0 up; text, as in `SystemProperties`, is not. A game that has a line already: change that one,
+only the first counts.
 
 ```
 Some Game	240x320	FpsLimit=0,ScreenScaleType=1

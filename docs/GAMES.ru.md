@@ -14,7 +14,7 @@
 `./install.sh` этого проекта ставит игры вместе с инструментами; только игры:
 
 ```sh
-git clone https://github.com/morgunovtech/qin-f22pro-toolkit && qin-f22pro-toolkit/install.sh --games
+git clone https://github.com/morgunovtech/qin-f22pro-toolkit && cd qin-f22pro-toolkit && ./install.sh --games
 ```
 
 Что понадобится и что проверяет установщик, написано в [README](../README.ru.md#установка). Эта часть
@@ -56,8 +56,8 @@ git clone https://github.com/morgunovtech/qin-f22pro-toolkit && qin-f22pro-toolk
 - **скорость** — отрисовка OpenGL и не больше 30 кадров в секунду.
 
 Замеры и 52 запущенные игры: [J2ME.md](J2ME.md) (на английском). Чтобы закрепить
-за игрой свои значения, добавьте строку в `config/j2me-games.tsv` и снова запустите
-`install.sh --games`. Настройки, которые заменило меню, лежат на телефоне
+за игрой свои значения, измените её строку в `config/j2me-games.tsv`, а если строки нет, добавьте, и снова запустите
+`./install.sh --games`. Настройки, которые заменило меню, лежат на телефоне
 (`/data/adb/j2me-menu/state/previous`).
 
 Пока меню открыто, экран стоит вертикально: на боку Termux теряет нажатия. Ваша настройка

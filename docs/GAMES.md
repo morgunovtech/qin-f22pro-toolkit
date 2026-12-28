@@ -14,7 +14,7 @@ The games part of [Qin F22 Pro — digital multitool](../README.md) · 🇷🇺 
 `./install.sh` of this project installs the games together with the tools; for the games alone:
 
 ```sh
-git clone https://github.com/morgunovtech/qin-f22pro-toolkit && qin-f22pro-toolkit/install.sh --games
+git clone https://github.com/morgunovtech/qin-f22pro-toolkit && cd qin-f22pro-toolkit && ./install.sh --games
 ```
 
 What you need and what the installer checks is in the [README](../README.md#install). This part
@@ -56,7 +56,8 @@ The phone decides the settings when you start a game:
 - **speed** — OpenGL drawing and at most 30 frames per second.
 
 What was measured, and 52 games that were run: [J2ME.md](J2ME.md). To keep your
-own values for a game, add a line to `config/j2me-games.tsv` and run `install.sh --games` again.
+own values for a game, change its line in `config/j2me-games.tsv`, or add one if it has none, and run
+`./install.sh --games` again.
 Settings the menu replaced are kept on the phone (`/data/adb/j2me-menu/state/previous`).
 
 While the menu is open the screen stays upright, because on its side Termux loses the
