@@ -65,6 +65,9 @@ EOF
 # menu_is_new — up to 1.5.0 the menu asked the settings script to hold the screen upright; the new one does not.
 menu_is_new() { [ "$(echo "[ ! -e $U/usr/bin/games ] || grep -q SCREEN $U/usr/bin/games || echo old" | termux)" != old ] || { bad "the menu on the phone is from an older release: run ./install.sh first"; return 1; }; }
 
+# plain — the name of a game's folder is somebody else's text: no control characters of it reach the terminal.
+plain() { LC_ALL=C tr -d '\000-\010\013-\037\177'; }
+
 # set_games — from the computer, for all games. With --apply the menu gets the same files first.
 set_games() {
   args=''; for a in "$@"; do case $a in --neo|--classic|--apply) args="$args $a";; *) echo "set: --neo, --classic, --apply; not '$a'"; exit 1;; esac; done
@@ -76,7 +79,7 @@ set_games() {
   send_set $at || return
   # "end CODE" proves the phone answered to the last: a lost connection must not look like success.
   echo "J2ME_STATE=/data/adb/j2me-menu/state sh $at/scripts/j2me-set.sh set$args </dev/null; r=\$?; $after; echo end \$r" | root > "$TMP/out"
-  sed '/^end [0-9]*$/d' "$TMP/out"
+  sed '/^end [0-9]*$/d' "$TMP/out" | plain
   case $(grep '^end [0-9]*$' "$TMP/out" | tail -1) in
     "end 0") ;;
     "end "*) n=$(grep -c '^  MISS' "$TMP/out"); [ "$n" -gt 0 ] || n=1; FAIL=$((FAIL+n));;
@@ -145,7 +148,7 @@ EOF
     now) got=$(echo "sh $R now" | root); case $got in saves-*) ok "$got";; *) bad "no copy made: $got (first: games.sh saves install)";; esac;;
     restore)
       [ -n "${2:-}" ] || { bad "name the copy: games.sh saves shows them"; return; }
-      got=$(printf 'sh %s restore %s %s && echo restore-ok\n' "$R" "$(sq "$2")" "$(sq "${3:-}")" | root); echo "$got"
+      got=$(printf 'sh %s restore %s %s && echo restore-ok\n' "$R" "$(sq "$2")" "$(sq "${3:-}")" | root); echo "$got" | plain
       # A whole line, so no file name in an error can look like it.
       [ "$(printf '%s\n' "$got" | tail -1)" = restore-ok ] && ok "saves are back; those that were there are the newest copy" || bad "not restored";;
     '') echo "== copies in Documents/j2me-saves"; adb shell "ls -lh $D 2>/dev/null" </dev/null | awk '/saves-/ {print "  " $5 "\t" $NF}'
@@ -196,7 +199,7 @@ sh /data/adb/j2me-menu/scripts/j2me-set.sh undo </dev/null || { echo failed; exi
 rm -rf /data/adb/j2me-menu /data/adb/j2me-menu.try; [ -e /data/adb/j2me-menu ] || echo gone
 EOF
 )
-    printf '%s\n' "$got" | grep -v '^gone$'
+    printf '%s\n' "$got" | grep -v '^gone$' | plain
     [ "$(printf '%s\n' "$got" | tail -1)" = gone ] && ok "settings of the games as before" || { bad "stopped: the menu and the copies of saves are still there"; finish; return; }
   fi
   profiles_off   # those of a run that stopped before the menu

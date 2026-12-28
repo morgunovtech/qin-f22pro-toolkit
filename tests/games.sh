@@ -126,12 +126,14 @@ cat > "$T/dry.sh" <<'C'
 TMP=$T/dry.tmp; rm -rf "$TMP"; mkdir -p "$TMP" "$T/adb"; FAIL=0; bad() { echo "MISS $*"; FAIL=1; }; menu_is_new() { :; }
 adb() { cp "$2" "$T/set.tar"; }
 root() { sed "s#/data/adb#$T/adb#g; s#/data/local/tmp/j2me-set.tar#$T/set.tar#g; s#chown -R 0:0 .#:#" | sh 2>&1; }
-eval "$(sed -n '/^SET_FILES=/p; /^sums()/p; /^send_set()/,/^}/p; /^set_games()/,/^}/p' scripts/games.sh)"
+eval "$(sed -n '/^SET_FILES=/p; /^sums()/p; /^send_set()/,/^}/p; /^plain()/p; /^set_games()/,/^}/p' scripts/games.sh)"
 set_games "$@"; exit $FAIL
 C
 export T; dry() { bash "$T/dry.sh" "$@" > "$T/dry.out" 2>&1; }
 mkdir -p "$T/adb/j2me-menu/config"; echo mine > "$T/adb/j2me-menu/config/j2me-games.tsv"
 dry --neo; is "set without --apply: the menu keeps its files, nothing is left behind" "$(cat "$T/adb/j2me-menu/config/j2me-games.tsv") $(ls "$T/adb") $(grep -c '  would ' "$T/dry.out")" "mine j2me-menu 2"
+X=$'\033]0;x\aGame'; cp -R "$J2ME_FILES/converted/old" "$J2ME_FILES/converted/$X"; dry --neo; rm -r "${J2ME_FILES:?}/converted/$X"
+is "set: control characters of a folder's name do not reach the terminal" "$(grep -c '  would \]0;xGame' "$T/dry.out") $(LC_ALL=C grep -c "$(printf '[\033\007]')" "$T/dry.out")" "1 0"
 dry --neo --apply; is "set --apply: the menu gets the files of this release" "$(cmp config/j2me-games.tsv "$T/adb/j2me-menu/config/j2me-games.tsv" && echo same) $(ls "$T/adb")" "same j2me-menu"
 
 # --- the menu stays under the game. `dialog` answers from a list, the root part is a stand-in
@@ -227,6 +229,7 @@ mode() { PATH=$G/bin:$PATH J2ME_SYS=$G/bin J2ME_PROC=$G/proc J2ME_MODE_STATE=$G/
 T9=io.github.sspanak.tt9/.ime.TraditionalT9; PY=com.duoqin.pinyin/.PinyinIME
 dnd() { echo "    mConfig=allow(alarms=$1,media=true,system=false,calls=true,callsFrom=$2,repeatCallers=true)" > "$G/dnd"; }
 phone() { rm -rf "$G/set" "$G/state" "$G/refuse"; mkdir -p "$G/set" "$G/proc/33"; echo 60000 > "$G/set/screen_off_timeout"; echo $T9 > "$G/set/default_input_method"; echo 0 > "$G/set/zen_mode"; echo 1 > "$G/set/screen_brightness_mode"; printf '%s\n' $T9 $PY > "$G/imes"; dnd true stars; : > "$G/seen"; }
+kept() { echo 'system screen_off_timeout 60000 1800000' > "$G/state/was"; echo 1800000 > "$G/set/screen_off_timeout"; }
 now() { for k in heads_up_notifications_enabled hide_error_dialogs screen_off_timeout default_input_method zen_mode; do cat "$G/set/$k" 2>/dev/null || echo null; done | tr '\n' ' '; }
 follow() { printf '%s\n' "$@" end > "$G/plan"; PATH=$G/bin:$PATH sleep; : > "$G/seen"; mode follow 33; }
 AS_BEFORE="null null 60000 $T9 0 "
@@ -248,8 +251,10 @@ echo "77 33" > "$G/state/watcher"; printf '#!/bin/sh\necho 1\n' > "$G/bin/getpro
 is "mode: a reboot gives back the rest; the owner's later choice stays" "$(now)$(ls "$G/state")" "1 null 30000 $T9 0 "
 mkdir -p "$G/state"; echo 'system screen_off_timeout 60000 1800000' > "$G/state/was"; echo 1800000 > "$G/set/screen_off_timeout"; : > "$G/refuse"; mode off; r=$?
 is "mode: refused by the phone: said, and the record stays" "$r $(cat "$G/state/was")" "1 system screen_off_timeout 60000 1800000"
-rm "$G/refuse"; echo "77 33" > "$G/state/watcher"; mode off 34; is "mode: another menu's end changes nothing" "$(cat "$G/set/screen_off_timeout")" 1800000
+rm "$G/refuse"; mkdir -p "$G/proc/77"; echo j2me-mode.sh > "$G/proc/77/cmdline"; echo "77 33" > "$G/state/watcher"; mode off 34; is "mode: another menu's end changes nothing" "$(cat "$G/set/screen_off_timeout")" 1800000
 mode off 33; is "mode: its own does" "$(cat "$G/set/screen_off_timeout")" 60000
+kept; : > "$G/refuse"; echo "77 33" > "$G/state/watcher"; mode off; r=$?; rm "$G/refuse"; mode off 33
+is "mode: refused while a menu is open: given back when that menu closes" "$r $? $(cat "$G/set/screen_off_timeout")" "1 0 60000"; rm -r "$G/proc/77"
 phone; : > "$G/slow"; printf '%s\n' '- 0' '- 0' > "$G/plan"; PATH=$G/bin:$PATH sleep; mode follow 33 & i=0
 while [ -e "$G/slow" ] && [ $i -lt 100 ]; do i=$((i+1)); /bin/sleep 0.05; done
 mode off 33; r=$?; wait $!; is "mode: the menu closes in the middle of a change: all is back" "$r $(now)$(ls "$G/state")" "0 $AS_BEFORE"
@@ -264,13 +269,12 @@ rm -r "$G/proc/77" "$G/state/watcher"
 # --- games mode: one at a time. The lock is a link that names its owner; here it is held by a program that lives.
 /bin/sleep 60 & export LIVE=$!
 held() { phone; mkdir -p "$G/state"; ln -s "$1" "$G/state/busy"; }
-kept() { echo 'system screen_off_timeout 60000 1800000' > "$G/state/was"; echo 1800000 > "$G/set/screen_off_timeout"; }
 held $LIVE; kept; J2ME_MODE_TRIES=3 mode off 2>/dev/null; is "mode: somebody else is at it: nothing is done, his lock stays" "$? $(cat "$G/set/screen_off_timeout") $(readlink "$G/state/busy")" "1 1800000 $LIVE"
 held 99999999; kept; mode off; is "mode: the lock of a killed one is taken away" "$? $(cat "$G/set/screen_off_timeout") $(ls "$G/state")" "0 60000 "
 held $LIVE; kept; mkdir -p "$G/proc/$LIVE"; echo another > "$G/proc/$LIVE/cmdline"; mode off; is "mode: its number belongs to another program by now" "$? $(ls "$G/state")" "0 "; rm -r "${G:?}/proc/$LIVE"
 phone; J2ME_MODE_TRIES=1 follow '- 0' hold '0 200' free '0 200' 2>/dev/null
 is "mode: a change that had to wait is made later" "$(grep -v '^screen' "$G/seen" | tr '\n' ,)$(now)$(ls "$G/state")" "0 60000 $PY 0 ,0 60000 $PY 0 ,0 60000 $PY 0 ,0 1800000 $T9 0 ,0 1800000 $T9 0 ,$AS_BEFORE"
-held $LIVE; kept; echo "77 33" > "$G/state/watcher"; mode off 33 & i=$!; /bin/sleep 0.3; echo "88 34" > "$G/state/watcher"; rm "$G/state/busy"; wait $i
+held $LIVE; kept; echo "77 33" > "$G/state/watcher"; mode off 33 & i=$!; /bin/sleep 0.3; mkdir -p "$G/proc/88"; echo j2me-mode.sh > "$G/proc/88/cmdline"; echo "88 34" > "$G/state/watcher"; rm "$G/state/busy"; wait $i
 is "mode: another menu came while this one was closing: it keeps its watcher and settings" "$? $(cat "$G/state/watcher") $(cat "$G/set/screen_off_timeout")" "0 88 34 1800000"
 held $LIVE; echo end > "$G/plan"; mode follow 34 & i=$!; /bin/sleep 0.3; r=$(ls "$G/state"); rm "$G/state/busy"; wait $i; is "mode: a watcher signs in under the lock" "$r $(ls "$G/state")" "busy "
 kill $LIVE; wait $LIVE 2>/dev/null

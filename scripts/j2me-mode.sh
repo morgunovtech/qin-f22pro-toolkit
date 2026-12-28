@@ -132,8 +132,9 @@ follow() {
 gone() { rm -f "$STATE/watcher"; back; }
 # These three run under the lock: who follows which menu is read and changed in one piece with the settings.
 take() { ! alive || [ "$m" != "$1" ] || return 1; echo "$$ $1" > "$STATE/watcher"; }
+# Nobody follows a menu, but a setting is still on record: whichever menu closes gives it back.
 let_go() {
-  if [ -n "$1" ]; then m=''; { read -r _ m < "$STATE/watcher"; } 2>/dev/null; [ "$m" = "$1" ] || return 0; fi
+  if [ -n "$1" ] && alive && [ "$m" != "$1" ]; then return 0; fi
   gone; [ ! -e "$STATE/was" ]
 }
 after_boot() { alive || gone; }
