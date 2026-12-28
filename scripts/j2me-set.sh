@@ -245,7 +245,7 @@ set_games() {
 reports() {
   case $1 in
     off) for c in sender.JobSenderService sender.LegacySenderService dialog.CrashReportDialog; do "$SYS/pm" disable "$P/org.acra.$c" >/dev/null 2>&1 || { reports on; return 1; }; done;;
-    on) r=0; for c in dialog.CrashReportDialog sender.JobSenderService sender.LegacySenderService; do "$SYS/pm" enable "$P/org.acra.$c" >/dev/null 2>&1 || r=1; done; return $r;;
+    on) for c in dialog.CrashReportDialog sender.JobSenderService sender.LegacySenderService; do "$SYS/pm" enable "$P/org.acra.$c" >/dev/null 2>&1 || return 1; done;;
     *) die "reports off|on";;
   esac
 }
@@ -355,6 +355,8 @@ undo() {
   # Until the first unlock after a reboot the storage is closed: that is not "no settings".
   [ -d "${F%/data/*}" ] || die "the phone's storage is closed: unlock the phone and run this again"
   if [ -d "$F/configs" ]; then undo_games; else echo "  no settings of games to put back"; fi
+  # A game whose settings were not written may still name a filter: all of it stays for the next time.
+  [ "$FAIL" = 0 ] || return 1
   for s in "$HERE"/config/j2me-shaders/*; do rm -f "$F/shaders/${s##*/}"; done
   # A profile that differs from ours carries the owner's changes.
   for t in "$HERE"/config/j2me-templates/*; do

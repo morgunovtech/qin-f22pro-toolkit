@@ -198,7 +198,7 @@ EOF
 
 uninstall() {
   echo "== uninstall"; find_root
-  may_remove || { finish; return; }
+  may_remove qin-usb qin-router || { finish; return; }
   dns_back; usb_off; router_off; keys_off
   if [ -n "$(version_of com.termux)" ]; then
     # A remote that is open now would go on sending without its file.

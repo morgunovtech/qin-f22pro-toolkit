@@ -43,6 +43,11 @@ is "undo: saves are not touched" "$(cat "$J2ME_FILES/data/old/rms")" save
 is "undo: no mode is remembered" "$([ -e "$J2ME_STATE/modes" ] || echo none)" none
 is "undo: an archive of the settings" "$(tar -tzf "$T"/sd/Documents/j2me-settings-*.tar.gz | grep -c 'configs/old/config.json$')" 1
 
+# --- undo that could not write the settings of a game
+E=$T/ro/Android/data/x/files; mkdir -p "$E/configs/g" "$E/shaders" "$E/converted/g"; cp config/j2me-shaders/* "$E/shaders/"
+jq '.Shader = {fragment: "qin-smooth.fsh"}' config/j2me-templates/QinQVGA/config.json > "$E/configs/g/config.json"; echo x > "$E/converted/g/res.jar"; chmod 500 "$E/configs/g"
+J2ME_FILES=$E sh scripts/j2me-set.sh undo > /dev/null 2>&1; is "undo: settings not written, so the filters they name stay" "$? $(find "$E/shaders" -type f | wc -l | tr -d ' ')" "1 $(find config/j2me-shaders -type f | wc -l | tr -d ' ')"; chmod 700 "$E/configs/g"
+
 # --- undo when no game has settings yet: filters and profiles go all the same
 E=$T/empty/Android/data/x/files; mkdir -p "$E/shaders" "$E/templates"; cp config/j2me-shaders/* "$E/shaders/"; cp -R config/j2me-templates/* "$E/templates/"
 J2ME_FILES=$E sh scripts/j2me-set.sh undo > /dev/null; is "undo without settings of games" "$? $(find "$E" -type f | wc -l | tr -d ' ')" "0 0"
@@ -100,6 +105,8 @@ chmod +x "$R/bin/pm"; export R
 reports() { : > "$R/log"; J2ME_SYS=$R/bin sh scripts/j2me-set.sh reports "$1"; echo "$? $(wc -l < "$R/off" | tr -d ' ') $(sed -n "${2}p" "$R/log")"; }
 is "reports off: the window goes last, or a report is sent unasked" "$(reports off '$')" "0 3 disable CrashReportDialog"
 is "reports on: the window comes first" "$(reports on 1)" "0 0 enable CrashReportDialog"
+printf '%s\n' JobSenderService LegacySenderService CrashReportDialog > "$R/off"
+is "reports on: without the window nothing is sent" "$(FAILS='enable CrashReportDialog' reports on 1)" "1 3 enable CrashReportDialog"; : > "$R/off"
 is "reports off: a part that does not go off brings all back" "$(FAILS='disable CrashReportDialog' reports off 1)" "1 0 disable JobSenderService"
 
 J2ME_FILES=$T/closed/Android/data/x/files J2ME_SYS=$R/bin; reports off 1 > /dev/null; sh scripts/j2me-set.sh undo > /dev/null 2>&1

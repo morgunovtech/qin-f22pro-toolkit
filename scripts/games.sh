@@ -184,8 +184,8 @@ profiles_off() {
 
 uninstall() {
   echo "== uninstall"; find_root
-  may_remove || { finish; return; }
-  # Without root there were only profiles.
+  may_remove games || { finish; return; }
+  # Installed without root, there were only profiles.
   if [ "$ROOTED" = 0 ]; then profiles_off; base_remove games qt; finish; return; fi
   if [ "$(echo '[ ! -d /data/adb/j2me-menu ] || echo there' | root)" = there ]; then
     # The settings of the games first, while jq of Termux is still there, and by the script of this release.

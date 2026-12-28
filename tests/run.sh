@@ -139,6 +139,10 @@ mine > "$P"; base base_install; printf 'bell-character = ignore' >> "$P"; base '
 is "keys: a last line without an end is not joined" "$(grep -c '^bell-character = ignore$' "$P") $(grep -c "^extra-keys = \[\['ESC'\]" "$P")" "2 1"
 base base_install; echo QIN_SHARED=99 > "$W/u/usr/bin/qin-root.sh"; cp "$P" "$W/p"; base 'base_remove qt games || true'
 is "an older copy does not take off what a newer one set up" "$(grep -c 'MISS.*newer' "$W/out") $(cmp "$W/p" "$P" && echo same)" "1 same"; rm "$W/u/usr/bin/qin-root.sh"; base 'base_remove qt games'
+# shellcheck disable=SC2016
+for c in 'ROOTED=0; may_remove games' 'ROOTED=1; may_remove games' 'ROOTED=0; may_remove qin-none'; do
+  : > "$W/u/usr/bin/games"; base "$c"' && echo goes || echo stays'; tail -1 "$W/out"
+done > "$W/lost"; rm "$W/u/usr/bin/games"; is "uninstall: what root put there is not taken off half-way without it" "$(tr '\n' ' ' < "$W/lost")" "stays goes goes "
 # One part goes, the other stays without the start screen: `start remove` has taken both marks off.
 # shellcheck disable=SC2016
 gone() { : > "$W/adb"; base 'adb() { echo "$*" >> "$W/adb"; }; '"$1"; echo "$([ -e "$W/u/usr/bin/qin-root.sh" ] && echo shared) $(grep -c 'rm -f /data/local/tmp/qin-added' "$W/adb")"; }

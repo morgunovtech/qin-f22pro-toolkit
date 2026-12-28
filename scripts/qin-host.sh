@@ -42,8 +42,16 @@ find_root() {
   else REFUSED=1; note "root was refused"; todo "Magisk → Superuser: allow Shell, then run this again"; fi
 }
 
-# may_remove — a phone with root that did not give it now: half of our files would stay behind and nobody would know.
-may_remove() { [ $REFUSED = 0 ] || { bad "nothing was taken off: it needs the root that was refused"; return 1; }; }
+# may_remove [COMMAND...] — a phone with root that did not give it now, or one that had root when the COMMANDs were put
+# there and has lost it: half of our files would stay behind and nobody would know.
+# shellcheck disable=SC2120
+may_remove() {
+  [ $REFUSED = 0 ] || { bad "nothing was taken off: it needs the root that was refused"; return 1; }
+  [ $ROOTED = 0 ] || return 0
+  for x in "$@"; do
+    ! in_termux "usr/bin/$x" || { bad "nothing was taken off: '$x' was installed with root, and the phone has none now. Bring Magisk back and run this again"; return 1; }
+  done
+}
 
 # ---- apps
 
@@ -374,7 +382,9 @@ start() {
         return 0
       fi
       base_install && start_install "$1";;
-    remove) echo "== start screen: remove"; may_remove && start_remove && echo "rm -f $KEEP/start-qt $KEEP/start-games" | termux;;
+    remove) echo "== start screen: remove"
+      # shellcheck disable=SC2119
+      may_remove && start_remove && echo "rm -f $KEEP/start-qt $KEEP/start-games" | termux;;
     *) bad "start: install, remove";;
   esac
 }
