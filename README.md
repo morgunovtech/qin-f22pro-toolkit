@@ -293,6 +293,11 @@ Every change the setup makes is reversible and documented in
 **[docs/ROLLBACK.md](docs/ROLLBACK.md)**: what `uninstall.sh` does, and by hand the
 apps, the home-screen layout the USB stick and the Wi-Fi router.
 
+Outside the phone and this repository there is one thing: the project
+`morgunovtech_qin-f22pro-toolkit` in SonarQube Cloud (automatic analysis, no token
+here) with its GitHub App. To remove it, delete the project on sonarcloud.io and take
+the repository out of the app's installation.
+
 ## What is intentionally *not* here, and why
 
 - **No firmware images / partition dumps.** They are device-unique and contain
